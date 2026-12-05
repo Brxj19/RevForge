@@ -860,6 +860,7 @@ function fileIcon(name){
   const inner=v?drawFile(v):`<path d="M3.5 1.5h6l3 3v10h-9z" fill="#90a4ae"/><path d="M9.5 1.5v3h3" fill="#000" fill-opacity=".25"/>`;
   return `<svg class="fi" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
 }
+const vcsBadge=v=>`<span class="pill ${v==='git'?'green':''}" style="font-size:11px">${I(v==='git'?'branch':'commit',11)}${v}</span>`;
 // Catalogue for the UI kit: one representative name per definition
 function iconCatalogue(){
   const files=FILE_DEFS.map(d=>{const tok=d[0].split(' ')[0];const sample=tok.startsWith('=')?tok.slice(1):tok.startsWith('*')?'file'+tok.slice(1):'file.'+tok;
@@ -871,13 +872,13 @@ function iconCatalogue(){
 /* ===================== mock data ===================== */
 const ME='Brxj19';
 const repos=[
-  {slug:'sigma-reckitt',org:'sigma',desc:'Codebase repo for the Reckitt data-structures exercise',vis:'public',state:'ready',role:'admin',lang:'C++',updated:'17h',color:'#58a6ff',activity:[1,0,3,2,6,9,4,12,7,10,8,14],stars:3},
-  {slug:'payments-api',org:'sigma',desc:'Settlement and refunds service backed by Postgres',vis:'private',state:'ready',role:'write',lang:'Python',updated:'2d',color:'#3fb950',activity:[4,6,3,8,5,7,6,4,9,7,8,6],stars:5},
-  {slug:'infra-scripts',org:'sigma',desc:'Provisioning and deploy scripts for the forge hosts',vis:'private',state:'provisioning',role:'admin',lang:'Shell',updated:'5d',color:'#e3b341',activity:[0,0,1,0,2,0,0,1,0,3,1,0],stars:0},
-  {slug:'design-tokens',org:'sigma',desc:'Shared colour and type tokens for internal tools',vis:'public',state:'ready',role:'read',lang:'CSS',updated:'3w',color:'#bc8cff',activity:[2,1,0,0,1,0,0,0,1,0,0,0],stars:1},
-  {slug:'legacy-billing',org:'sigma',desc:'Read-only archive of the 2019 billing system',vis:'private',state:'archived',role:'read',lang:'Java',updated:'1y',color:'#8b8b8b',activity:[0,0,0,0,0,0,0,0,0,0,0,0],stars:0},
+  {slug:'sigma-reckitt',org:'sigma',desc:'Codebase repo for the Reckitt data-structures exercise',vis:'public',state:'ready',role:'admin',lang:'C++',updated:'17h',color:'#58a6ff',activity:[1,0,3,2,6,9,4,12,7,10,8,14],stars:3,vcs:'hg',fork_count:2},
+  {slug:'payments-api',org:'sigma',desc:'Settlement and refunds service backed by Postgres',vis:'private',state:'ready',role:'write',lang:'Python',updated:'2d',color:'#3fb950',activity:[4,6,3,8,5,7,6,4,9,7,8,6],stars:5,vcs:'hg'},
+  {slug:'infra-scripts',org:'sigma',desc:'Provisioning and deploy scripts for the forge hosts',vis:'private',state:'provisioning',role:'admin',lang:'Shell',updated:'5d',color:'#e3b341',activity:[0,0,1,0,2,0,0,1,0,3,1,0],stars:0,vcs:'hg'},
+  {slug:'design-tokens',org:'sigma',desc:'Shared colour and type tokens for internal tools',vis:'public',state:'ready',role:'read',lang:'CSS',updated:'3w',color:'#bc8cff',activity:[2,1,0,0,1,0,0,0,1,0,0,0],stars:1,vcs:'hg'},
+  {slug:'legacy-billing',org:'sigma',desc:'Read-only archive of the 2019 billing system',vis:'private',state:'archived',role:'read',lang:'Java',updated:'1y',color:'#8b8b8b',activity:[0,0,0,0,0,0,0,0,0,0,0,0],stars:0,vcs:'hg'},
 ];
-const orgs=[{slug:'sigma',name:'Sigma',repos:5,on:true},{slug:'acme-labs',name:'Acme Labs',repos:12},{slug:'personal',name:'Brxj19 (personal)',repos:2}];
+const orgs=[{slug:'sigma',name:'Sigma',repos:5,on:true},{slug:'acme-labs',name:'Acme Labs',repos:12},{slug:'brxj19',name:'Brxj19',repos:5,personal:true}];
 const BR={default:'#58a6ff','feature/data-structures':'#3fb950','feature/data-structures-improvements':'#bc8cff'};
 const cs=[
  {n:'1c7450e15fcb',m:'Merge feature/data-structures-improvements into default',b:'default',p:['628371ad0b32','0b486fec60de'],lane:0,t:'17h',f:0,a:0,d:0,date:'13 Jul 2026, 23:26'},
@@ -1351,13 +1352,14 @@ function fuzzy(text,q){if(!q)return{ok:true,html:esc(text),score:0};const t=text
 let popTrigger=null,popItems=[],popSel=0,popDef=null;
 const roleOpts=[['read','Read','Browse and clone'],['write','Write','Read, plus push changesets'],['admin','Admin','Write, plus settings and access']];
 const MENUS={
-  org:()=>({search:true,placeholder:'Find an organization',groups:[{label:'Organizations',items:orgs.map(o=>({label:o.name,hint:o.repos+' repositories',icon:`<span class="org-dot">${o.name[0]}</span>`,check:o.on,run:()=>o.on?go('#/org'):toast('Switched to '+o.name,'info')}))},
+  org:()=>({search:true,placeholder:'Find a namespace or organization',groups:[{label:'Your namespace',items:orgs.filter(o=>o.personal).map(o=>({label:o.name,hint:o.repos+' repositories',icon:`<span class="avatar" style="width:20px;height:20px;font-size:9px">B</span>`,run:()=>go('#/u/'+o.slug)}))},{label:'Organizations',items:orgs.filter(o=>!o.personal).map(o=>({label:o.name,hint:o.repos+' repositories',icon:`<span class="org-dot">${o.name[0]}</span>`,check:o.on,run:()=>o.on?go('#/org'):toast('Switched to '+o.name,'info')}))},
     {items:[{label:'Organization settings',icon:I('gear',15),run:()=>go('#/org/general')},{label:'New organization',icon:I('plus',15),run:()=>dialogs.newOrg()}]}]}),
+  namespace:()=>({groups:[{label:'Your namespace',items:[{label:'brxj19',hint:'Personal repositories',icon:`<span class="avatar" style="width:20px;height:20px;font-size:9px">B</span>`,check:true,run:()=>{$('#nsPrefix')&&($('#nsPrefix').textContent='brxj19/');toast('Owner: brxj19','info')}}]},{label:'Organizations',items:orgs.filter(o=>!o.personal).map(o=>({label:o.name,hint:o.repos+' repositories',icon:`<span class="org-dot">${o.name[0]}</span>`,run:()=>{$('#nsPrefix')&&($('#nsPrefix').textContent=o.slug+'/');toast('Owner: '+o.name,'info')}}))}]}),
   user:()=>({head:`<div class="row"><span class="avatar">B</span><div style="display:grid;line-height:1.3"><b style="font-weight:500">Brxj19</b><span class="muted" style="font-size:12px">brajesh@sigma.dev</span></div></div>`,align:'right',groups:[
     {items:[{label:'Your settings',icon:I('user',15),run:()=>go('#/settings/profile')},{label:'SSH keys',icon:I('key',15),run:()=>go('#/settings/ssh-keys')},{label:'Access tokens',icon:I('lock',15),run:()=>go('#/settings/tokens')},{label:'Appearance',icon:I('palette',15),run:()=>go('#/settings/preferences')}]},
     {items:[{label:'Keyboard shortcuts',icon:I('keyboard',15),kbd:'?',run:()=>dialogs.shortcuts()},{label:'Developer docs',icon:I('book',15),run:()=>go('#/docs')},{label:'UI kit',icon:I('kit',15),run:()=>go('#/ui')}]},
     {items:[{label:'Sign out',icon:I('logout',15),danger:true,run:()=>go('#/login')}]}]}),
-  new:()=>({align:'right',groups:[{items:[{label:'Repository',hint:'Empty Mercurial repository',icon:I('repo',15),kbd:'N R',run:()=>go('#/new')},{label:'Organization',hint:'A new workspace with its own members',icon:I('org',15),run:()=>dialogs.newOrg()},{label:'Invite member',hint:'To sigma',icon:I('users',15),run:()=>dialogs.invite()},{label:'SSH key',hint:'For this machine',icon:I('key',15),run:()=>dialogs.sshKey()}]}]}),
+  new:()=>({align:'right',groups:[{items:[{label:'Repository',hint:'Mercurial or Git — in your namespace or an org',icon:I('repo',15),kbd:'N R',run:()=>go('#/new')},{label:'Organization',hint:'A workspace with teams and shared repos',icon:I('org',15),run:()=>dialogs.newOrg()},{label:'Invite collaborator',hint:'To a repository',icon:I('users',15),run:()=>dialogs.invite()},{label:'SSH key',hint:'For this machine',icon:I('key',15),run:()=>dialogs.sshKey()}]}]}),
   branch:(t)=>refMenu(state.branch,b=>{state.branch=b;state.histSel=null;render();toast('Viewing '+b,'info')}),
   histBranch:()=>refMenu(state.histBranch||'',b=>{state.histBranch=b;state.histSel=null;render()},true),
   role:(t)=>({groups:[{items:roleOpts.map(([v,l,h])=>({label:l,hint:h,check:(state.role[t.dataset.who]||t.dataset.value)===v,run:()=>{state.role[t.dataset.who]=v;render();toast(`${t.dataset.who} is now ${l.toLowerCase()}`)}}))}]}),
@@ -1446,6 +1448,12 @@ const dialogs={
     actions:`<button class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn primary" onclick="closeDialog();toast('Organization created')">Create organization</button>`}),
   confirm:({title,body,confirm,danger,done,typed})=>dialog({title,body:`<p class="muted" style="margin:0">${body}</p>${typed?`<div class="field"><label for="cf">Type <code>${typed}</code> to confirm</label><input id="cf" class="input" autocomplete="off" oninput="$('#cfBtn').disabled=this.value!=='${typed}'"></div>`:''}`,
     actions:`<button class="btn ghost" onclick="closeDialog()">Cancel</button><button id="cfBtn" class="btn ${danger?'danger-solid':'primary'}" ${typed?'disabled':''} onclick="closeDialog();toast('${esc(done)}','ok','Undo')">${confirm}</button>`}),
+  fork:(slug)=>{const r=findRepo(slug);dialog({title:'Fork '+slug,sub:'Create a copy under your namespace or an organization.',body:`
+    <div class="field"><span class="lbl">Destination</span>
+      <div class="stack" style="gap:8px"><label class="chk"><input type="radio" name="fd" checked><span><span class="avatar" style="width:16px;height:16px;font-size:7px;vertical-align:middle">B</span> brxj19<small>Your personal namespace</small></span></label>
+      ${orgs.filter(o=>!o.personal).map(o=>`<label class="chk"><input type="radio" name="fd"><span><span class="org-dot" style="width:16px;height:16px;font-size:9px;vertical-align:middle">${o.name[0]}</span> ${o.name}<small>${o.repos} repositories</small></span></label>`).join('')}</div></div>
+    <div class="field"><label for="fn">Repository name</label><input id="fn" class="input" value="${slug}"><span class="hint">You can rename the fork.</span></div>`,
+    actions:`<button class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn primary" onclick="closeDialog();toast('Forked to brxj19/${slug}');go('#/r/${slug}')">Create fork</button>`})},
   shortcuts:()=>dialog({title:'Keyboard shortcuts',wide:true,body:`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;font-size:13px">${[['⌘ K','Command palette'],['/','Search'],['G H','Go home'],['G R','Repositories'],['G A','Activity'],['?','This help'],['T','Go to file (in a repository)'],['B','Toggle blame on a file'],['Y','Copy permalink'],['J / K','Next / previous changeset'],['Esc','Close menus and dialogs']].map(([k,l])=>`<div class="between" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="muted">${l}</span><span>${k.split(' ').map(x=>`<kbd>${x}</kbd>`).join(' ')}</span></div>`).join('')}</div>`}),
 };
 window.dialogs=dialogs;window.closeDialog=closeDialog;
@@ -1533,7 +1541,7 @@ function repoList(q,tab=state.repoTab){let l=repos.filter(r=>(r.slug+r.desc).toL
 function repoRows(q){
   const list=repoList(q);
   if(!list.length)return `<tr><td colspan="6">${es('no-results',{title:`No repositories match “${esc(q)}”`,body:'Try a shorter name, or clear the filter.',size:140})}</td></tr>`;
-  return list.map(r=>`<tr><td><a href="#/r/${r.slug}" style="display:grid;gap:2px"><span style="font-family:var(--display);font-size:13.5px">${r.slug}</span><span class="muted" style="font-size:12.5px">${esc(r.desc)}</span></a></td>
+  return list.map(r=>`<tr><td><a href="#/r/${r.slug}" style="display:grid;gap:2px"><span style="font-family:var(--display);font-size:13.5px">${r.slug} ${vcsBadge(r.vcs||'hg')}</span><span class="muted" style="font-size:12.5px">${esc(r.desc)}</span></a></td>
   <td><span class="row">${visPill(r.vis)}<span class="pill ${roleColor[r.role]}">${r.role}</span></span></td>
   <td><span class="pill ${stateColor[r.state]}"><span class="d"></span>${r.state}</span></td><td class="hide-m">${sparkline(r.activity,r.color,72,20)}</td><td class="num">${r.updated}</td>
   <td style="text-align:right"><button class="icon-btn sm" data-menu="repoRow" data-slug="${r.slug}" aria-label="More actions for ${r.slug}" aria-expanded="false">${I('dots',16)}</button></td></tr>`).join('');
@@ -1545,16 +1553,18 @@ function repoHead(r,tab){
   const tabs=[['','Overview','eye'],['code','Code','file'],['history','History','commit',cs.length],['pulls','Pull requests','pr',openPr||''],['refs','Branches & tags','branch',6],...(state.anon||!r.role||r.role==='read'?[]:[['settings','Settings','gear']])];
   return `<div class="repo-head">
     <div class="between" style="flex-wrap:wrap">
-      <div><div class="repo-title"><span class="crumb"><a href="${state.anon?'#/explore':'#/org'}">${r.org}</a> / <b>${r.slug}</b></span>${r.vis==='internal'?`<span class="pill">${I('org',11)}Internal</span>`:visPill(r.vis)}${r.state!=='ready'?`<span class="pill ${stateColor[r.state]||'red'}">${r.state}</span>`:''}</div>
+      <div><div class="repo-title"><span class="crumb"><a href="${state.anon?'#/explore':(orgs.find(o=>o.slug===r.org&&o.personal)?'#/u/'+r.org:'#/org')}">${r.org}</a> / <b>${r.slug}</b></span>${vcsBadge(r.vcs||'hg')}${r.vis==='internal'?`<span class="pill">${I('org',11)}Internal</span>`:visPill(r.vis)}${r.state!=='ready'?`<span class="pill ${stateColor[r.state]||'red'}">${r.state}</span>`:''}</div>
+      ${r.forked_from?`<div class="muted" style="font-size:12.5px;margin-top:2px">${I('fork',12)} Forked from <a class="link" href="#/r/${r.forked_from.split('/')[1]}">${r.forked_from}</a></div>`:''}
       <p class="repo-desc">${esc(r.desc)}</p></div>
       <div class="row" style="position:relative">
         ${state.anon?`<a class="btn" href="#/login">${I('eye',15)}Sign in to watch</a>`:`<button class="btn" onclick="this.classList.toggle('on');toast(this.classList.contains('on')?'Watching ${r.slug}':'Stopped watching','info')">${I('eye',15)}Watch</button>`}
-        <button class="btn primary" id="cloneBtn" aria-expanded="false" onclick="toggleClone('${r.slug}')">${I('down',15)}Clone</button>
+        ${state.anon?'':`<button class="btn" onclick="dialogs.fork('${r.slug}')">${I('fork',15)}Fork${r.fork_count?` <span class="n">${r.fork_count}</span>`:''}</button>`}
+        <button class="btn primary" id="cloneBtn" aria-expanded="false" onclick="toggleClone('${r.slug}','${r.vcs||'hg'}')">${I('down',15)}Clone</button>
         <div class="card clone-pop" id="clonePop" hidden>
-          <div class="card-h"><span class="h3">Clone ${r.slug}</span><div class="seg"><button class="on" data-proto="ssh">SSH</button><button data-proto="https">HTTPS</button></div></div>
-          <div class="card-b stack" style="gap:10px">
-            <div class="copyline"><code id="cloneCmd">hg clone ssh://hg@revforge.sigma.dev/sigma/${r.slug}</code><button class="icon-btn sm" onclick="copy($('#cloneCmd').textContent,'',this)" aria-label="Copy">${I('copy',14)}</button></div>
-            <p class="muted" id="cloneHint" style="margin:0;font-size:12.5px">${state.anon?'Public repository: anyone can clone over HTTPS without signing in.':'Uses the SSH key “MacBook Pro”. <a href="#/settings/ssh-keys" class="link">Manage keys</a>'}</p>
+          <div class=”card-h”><span class=”h3”>Clone ${r.slug}</span>${vcsBadge(r.vcs||'hg')}<div class=”seg”><button class=”on” data-proto=”ssh”>SSH</button><button data-proto=”https”>HTTPS</button></div></div>
+          <div class=”card-b stack” style=”gap:10px”>
+            <div class=”copyline”><code id=”cloneCmd”>${(r.vcs||'hg')==='git'?'git':'hg'} clone ssh://${(r.vcs||'hg')==='git'?'git':'hg'}@revforge.sigma.dev/${r.org}/${r.slug}</code><button class=”icon-btn sm” onclick=”copy($('#cloneCmd').textContent,'',this)” aria-label=”Copy”>${I('copy',14)}</button></div>
+            <p class=”muted” id=”cloneHint” style=”margin:0;font-size:12.5px”>${state.anon?'Public repository: anyone can clone over HTTPS without signing in.':'Uses the SSH key “MacBook Pro”. <a href=”#/settings/ssh-keys” class=”link”>Manage keys</a>'}</p>
           </div></div>
       </div>
     </div>
@@ -1562,10 +1572,10 @@ function repoHead(r,tab){
     <nav class="tabs" aria-label="Repository sections">${tabs.map(([k,l,ic,n])=>`<a class="${tab===k?'on':''}" href="#/r/${r.slug}${k?'/'+k:''}">${I(ic,15)}${l}${n?`<span class="n">${n}</span>`:''}</a>`).join('')}</nav>
   </div>`;
 }
-window.toggleClone=slug=>{const p=$('#clonePop'),b=$('#cloneBtn');p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));if(state.anon){$('#cloneCmd').textContent='hg clone https://revforge.sigma.dev/hg/'+(findRepo(slug)||{org:'sigma'}).org+'/'+slug;p.querySelector('.seg').style.display='none'}
+window.toggleClone=(slug,vcs)=>{const p=$('#clonePop'),b=$('#cloneBtn');p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));vcs=vcs||'hg';const cmd=vcs==='git'?'git clone':'hg clone';const proto=vcs==='git'?'git':'hg';const r=findRepo(slug)||{org:'sigma'};if(state.anon){$('#cloneCmd').textContent=cmd+' https://revforge.sigma.dev/'+proto+'/'+r.org+'/'+slug;p.querySelector('.seg').style.display='none'}
   p.querySelectorAll('[data-proto]').forEach(x=>x.onclick=()=>{p.querySelectorAll('[data-proto]').forEach(y=>y.classList.toggle('on',y===x));
-    const https=x.dataset.proto==='https';$('#cloneCmd').textContent=https?'hg clone https://revforge.sigma.dev/hg/sigma/'+slug:'hg clone ssh://hg@revforge.sigma.dev/sigma/'+slug;
-    $('#cloneHint').innerHTML=https?'Use a personal access token as the password. <a href="#/settings/tokens" class="link">Create a token</a>':'Uses the SSH key “MacBook Pro”. <a href="#/settings/ssh-keys" class="link">Manage keys</a>';})};
+    const https=x.dataset.proto==='https';$('#cloneCmd').textContent=https?cmd+' https://revforge.sigma.dev/'+proto+'/'+r.org+'/'+slug:cmd+' ssh://'+proto+'@revforge.sigma.dev/'+r.org+'/'+slug;
+    $('#cloneHint').innerHTML=https?'Use a personal access token as the password. <a href=”#/settings/tokens” class=”link”>Create a token</a>':'Uses the SSH key “MacBook Pro”. <a href=”#/settings/ssh-keys” class=”link”>Manage keys</a>';})};
 
 function rail(r,{path='',file=false}={}){
   const node=heads[state.branch]||heads.default;
@@ -1594,7 +1604,7 @@ function guardRepo(r,tab){
 12:04:12 hg init failed: permission denied on the repository volume
 12:04:12 cleaned up partial files</pre></details></div></div></div>`};
   if(r.state==='provisioning')return {ws:true,html:repoHead(r,tab)+`<div class="ws-body"><div class="pane"><div class="card">${es('provisioning',{body:'Mercurial storage for '+r.slug+' is being created on forge-01. Usually under a minute; this page updates on its own.',actions:`<button class="btn" onclick="toast('Still provisioning','info')">${I('refresh',14)}Check again</button>`,size:190})}<div style="max-width:360px;margin:0 auto 28px"><div class="progress ind"><i></i></div></div></div></div></div>`};
-  if(r.slug!=='sigma-reckitt')return {ws:true,html:repoHead(r,tab)+`<div class="ws-body"><div class="pane"><div class="card">${es('empty-repo',{body:`${r.slug} is ready. Push from your machine and its history appears here. (In this prototype only sigma-reckitt has data.)`,size:190,actions:`<div class="copyline" style="width:min(460px,80vw)"><code>hg push ssh://hg@revforge.sigma.dev/sigma/${r.slug}</code>${copyBtn('hg push ssh://hg@revforge.sigma.dev/sigma/'+r.slug,'Copy push command')}</div>`})}</div></div></div>`};
+  if(r.slug!=='sigma-reckitt')return {ws:true,html:repoHead(r,tab)+`<div class="ws-body"><div class="pane"><div class="card">${es('empty-repo',{body:`${r.slug} is ready. Push from your machine and its history appears here. (In this prototype only sigma-reckitt has data.)`,size:190,actions:`<div class="copyline" style="width:min(460px,80vw)"><code>${(r.vcs||'hg')==='git'?'git':'hg'} push ssh://${(r.vcs||'hg')==='git'?'git':'hg'}@revforge.sigma.dev/${r.org}/${r.slug}</code>${copyBtn(((r.vcs||'hg')==='git'?'git':'hg')+' push ssh://'+((r.vcs||'hg')==='git'?'git':'hg')+'@revforge.sigma.dev/'+r.org+'/'+r.slug,'Copy push command')}</div>`})}</div></div></div>`};
 }
 
 function pageRepoOverview(r){
@@ -1621,7 +1631,9 @@ function pageRepoOverview(r){
           <div><dt>Your role</dt><dd><span class="pill blue">admin</span></dd></div>
           <div><dt>Branches</dt><dd><a class="link" href="#/r/${r.slug}/refs">3 (1 open)</a></dd></div>
           <div><dt>Tags</dt><dd><a class="link" href="#/r/${r.slug}/refs/tags">v0.1.0</a></dd></div>
+          <div><dt>VCS</dt><dd>${vcsBadge(r.vcs||'hg')}</dd></div>
           <div><dt>Contributors</dt><dd>1</dd></div>
+          ${r.fork_count!=null?`<div><dt>Forks</dt><dd>${r.fork_count}</dd></div>`:''}
           <div><dt>Size</dt><dd class="mono">48 KB</dd></div>
         </dl>
         <div class="lang"><i style="flex:78;background:#0288d1"></i><i style="flex:9;background:#4caf50"></i><i style="flex:6;background:#3776ab"></i><i style="flex:7;background:#546e7a"></i></div>
@@ -1834,7 +1846,7 @@ function pageRepoSettings(r,sec='general'){
     <div class="field"><span class="lbl">Visibility</span>${[['public','globe','Public','Anyone, including people who aren’t signed in, can browse and clone.'],['internal','org','Internal','Every member of sigma can browse and clone.'],['private','lock','Private','Only people with a grant or an organization admin role.']].map(([v,ic,l,h])=>{const cur=(state.vis||r.vis)===v;return `<div class="vis-opt ${cur?'on':''}" role="radio" aria-checked="${cur}" tabindex="0" onclick="${cur?'':`dialogs.visibility('${v}')`}"><span style="color:${cur?'var(--accent)':'var(--muted)'}">${I(ic,18)}</span><div><b style="font-weight:500">${l}</b><p>${h}</p></div>${cur?'<span class="pill blue">current</span>':''}</div>`}).join('')}
       <span class="hint">${I('info',12)} Making a repository public needs an organization owner or admin. Repository admins can switch between internal and private.</span></div>
     </div><div class="form-foot"><button class="btn ghost">Discard</button><button class="btn primary" onclick="const b=this;b.innerHTML='<span class=spin></span>Saving';b.disabled=true;setTimeout(()=>{b.disabled=false;b.textContent='Save changes';toast('Changes saved')},700)">Save changes</button></div></div>`,
-  access:`<div class="card"><div class="card-h"><h2 class="h2">Who can access ${r.slug}</h2><button class="btn sm primary" onclick="dialogs.addPerson()">${I('plus',13)}Add person</button></div>
+  access:`<div class="card"><div class="card-h"><h2 class="h2">Collaborators</h2><span class="muted" style="font-size:12.5px">Invite anyone by username or email — they don't need to be in the organization.</span><button class="btn sm primary" onclick="dialogs.addPerson()">${I('plus',13)}Invite collaborator</button></div>
     <div class="scroll-x"><table class="t"><thead><tr><th>Person</th><th>Role</th><th>Source</th><th></th></tr></thead><tbody>
     ${members.slice(0,4).map((m,i)=>{const def=i===0?'admin':i===2?'write':'read';const v=state.role[m.name]||def;return `<tr><td><div class="row"><span class="avatar ${m.av}" style="width:26px;height:26px;font-size:11px">${m.name[0]}</span><div style="display:grid"><span>${m.name}</span><span class="muted" style="font-size:12px">${m.email}</span></div></div></td>
       <td>${i===0?'<span class="pill purple">owner</span>':dd('role',roleOpts.find(o=>o[0]===v)[1],`data-who="${m.name}" data-value="${def}" style="width:120px"`,'sm')}</td><td class="muted" style="font-size:12.5px">${i===2?'Direct grant':'Organization role'}</td>
@@ -1919,14 +1931,17 @@ function __old_pageReviews(){
 function pageNew(){
   return {html:`<div class="page" style="max-width:720px"><h1 class="h1">New repository</h1><p class="lead">It's created empty. Push your first changeset after it's provisioned.</p>
   <div class="card" style="margin-top:20px"><div class="card-b form" style="max-width:none">
-    <div class="field"><span class="lbl">Owner</span>${dd('org','<span class="org-dot" style="display:inline-grid;margin-right:6px">S</span>sigma','style="max-width:240px"')}</div>
-    <div class="field"><label for="nn">Name</label><div class="input-wrap"><span class="subtle">sigma/</span><input id="nn" placeholder="payments-api" oninput="$('#np').textContent='hg clone ssh://hg@revforge.sigma.dev/sigma/'+(this.value||'…')"></div></div>
+    <div class="field"><span class="lbl">Owner</span>${dd('namespace','<span class="avatar" style="width:20px;height:20px;font-size:9px;display:inline-grid;margin-right:6px">B</span>brxj19','style="max-width:240px"')}<span class="hint">Your personal namespace or an organization you manage.</span></div>
+    <div class="field"><label for="nn">Name</label><div class="input-wrap"><span class="subtle" id="nsPrefix">brxj19/</span><input id="nn" placeholder="payments-api" oninput="const ns=$('#nsPrefix').textContent.replace('/','');const v=$('#vcsGit')?.checked?'git':'hg';$('#np').textContent=(v==='git'?'git':'hg')+' clone ssh://'+(v==='git'?'git':'hg')+'@revforge.sigma.dev/'+ns+'/'+(this.value||'…')"></div></div>
     <div class="field"><label for="nd">Description <span class="subtle">(optional)</span></label><input id="nd" class="input"></div>
+    <div class="field"><span class="lbl">Version control</span>
+      <div class="row" style="gap:16px"><label class="chk"><input type="radio" name="vcs" id="vcsHg" checked onchange="const ns=$('#nsPrefix').textContent.replace('/','');$('#np').textContent='hg clone ssh://hg@revforge.sigma.dev/'+ns+'/'+($('#nn').value||'…')"><span>${I('commit',14)} Mercurial<small>Named branches, bookmarks, phases</small></span></label>
+      <label class="chk"><input type="radio" name="vcs" id="vcsGit" onchange="const ns=$('#nsPrefix').textContent.replace('/','');$('#np').textContent='git clone ssh://git@revforge.sigma.dev/'+ns+'/'+($('#nn').value||'…')"><span>${I('branch',14)} Git<small>Branches, tags, lightweight workflow</small></span></label></div></div>
     <div class="field"><span class="lbl">Visibility</span>
-      <label class="chk"><input type="radio" name="vis" checked><span>${'Private'}<small>Only sigma members with access can see it</small></span></label>
-      <label class="chk"><input type="radio" name="vis"><span>Public<small>Anyone signed in to this forge can browse and clone</small></span></label></div>
+      <label class="chk"><input type="radio" name="vis" checked><span>${'Private'}<small>Only you and collaborators you invite can see it</small></span></label>
+      <label class="chk"><input type="radio" name="vis"><span>Public<small>Anyone, including people who aren't signed in, can browse and clone</small></span></label></div>
     <label class="chk"><input type="checkbox" checked><span>Add a README<small>So the repository isn't empty after provisioning</small></span></label>
-    <div class="field"><span class="lbl">You'll clone it with</span><div class="copyline"><code id="np">hg clone ssh://hg@revforge.sigma.dev/sigma/…</code></div></div>
+    <div class="field"><span class="lbl">You'll clone it with</span><div class="copyline"><code id="np">hg clone ssh://hg@revforge.sigma.dev/brxj19/…</code></div></div>
   </div><div class="form-foot"><a class="btn ghost" href="#/">Cancel</a><button class="btn primary" onclick="toast('Repository created');go('#/r/infra-scripts')">Create repository</button></div></div></div>`};
 }
 function __old_pageLogin(){
@@ -2137,7 +2152,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 </style>`);
 
 /* ---------- data ---------- */
-Object.assign(state,{anon:false,pins:['sigma-reckitt','payments-api','infra-scripts'],notifRead:false,prTab:'open',revTab:'requested',accessReq:false,breakglass:false,docPage:'intro',lndTab:'history',adminTab:'overview',exQ:'',exLang:'',exOrg:'',exVis:''});
+Object.assign(state,{anon:false,pins:['sigma-reckitt','payments-api','infra-scripts'],notifRead:false,prTab:'open',revTab:'requested',accessReq:false,breakglass:false,docPage:'intro',lndTab:'history',adminTab:'overview',exQ:'',exLang:'',exOrg:'',exVis:'',profileTab:'repos'});
 const USERS=[
  {name:'Brxj19',handle:'brxj19',email:'brajesh@sigma.dev',av:'',orgs:['sigma']},
  {name:'Tatwa Prasad',handle:'tatwa',email:'tatwa@sigma.dev',av:'a2',orgs:['sigma']},
@@ -2155,13 +2170,16 @@ const avt=(n,s=22)=>{const u=uBy(n);return `<span class="avatar ${u.av}" style="
 members.forEach(m=>{if(m.role==='viewer')m.role='member'});
 const repoAccess={'sigma-reckitt':{Brxj19:'admin','Tatwa Prasad':'read','Bhuvnesh Kumar':'write','Kushwah Dheeraj':'read'}};
 const EXTRA=[
- {slug:'internal-wiki',org:'sigma',desc:'Runbooks and on-call notes for the delivery team',vis:'internal',state:'ready',role:'write',lang:'Markdown',updated:'4d',color:'#42a5f5',activity:[1,2,1,3,0,2,1,4,2,1,0,2],stars:2},
- {slug:'ml-experiments',org:'sigma',desc:'Model training notebooks',vis:'private',state:'failed',role:'admin',lang:'Python',updated:'1d',color:'#ef5350',activity:[0,0,0,0,0,0,0,0,0,0,0,1],stars:0},
- {slug:'hg-fastexport',org:'acme-labs',desc:'Fast export of Mercurial history to other version control systems',vis:'public',state:'ready',role:null,lang:'Python',updated:'3d',color:'#3776ab',activity:[3,5,2,6,4,8,5,7,9,6,4,7],stars:41},
- {slug:'mercurial-cookbook',org:'acme-labs',desc:'Recipes for branching, bookmarks, evolve and phases in Mercurial',vis:'public',state:'ready',role:null,lang:'Markdown',updated:'1w',color:'#42a5f5',activity:[1,1,2,0,3,1,2,1,0,2,1,1],stars:28},
- {slug:'graph-layout',org:'acme-labs',desc:'Lane layout algorithm for drawing changeset graphs',vis:'public',state:'ready',role:null,lang:'TypeScript',updated:'2w',color:'#3178c6',activity:[0,2,4,3,1,0,2,5,3,1,0,1],stars:16},
- {slug:'payments-core',org:'acme-labs',desc:'',vis:'private',state:'ready',role:null,lang:'Go',updated:'1d',color:'#00acc1',activity:[],stars:0,noaccess:true},
- {slug:'dotfiles',org:'brxj19',desc:'Shell, editor and hgrc configuration',vis:'public',state:'ready',role:'admin',lang:'Shell',updated:'2mo',color:'#4caf50',activity:[0,0,1,0,0,0,0,1,0,0,0,0],stars:4},
+ {slug:'internal-wiki',org:'sigma',desc:'Runbooks and on-call notes for the delivery team',vis:'internal',state:'ready',role:'write',lang:'Markdown',updated:'4d',color:'#42a5f5',activity:[1,2,1,3,0,2,1,4,2,1,0,2],stars:2,vcs:'hg'},
+ {slug:'ml-experiments',org:'sigma',desc:'Model training notebooks',vis:'private',state:'failed',role:'admin',lang:'Python',updated:'1d',color:'#ef5350',activity:[0,0,0,0,0,0,0,0,0,0,0,1],stars:0,vcs:'hg'},
+ {slug:'hg-fastexport',org:'acme-labs',desc:'Fast export of Mercurial history to other version control systems',vis:'public',state:'ready',role:null,lang:'Python',updated:'3d',color:'#3776ab',activity:[3,5,2,6,4,8,5,7,9,6,4,7],stars:41,vcs:'hg',fork_count:5},
+ {slug:'mercurial-cookbook',org:'acme-labs',desc:'Recipes for branching, bookmarks, evolve and phases in Mercurial',vis:'public',state:'ready',role:null,lang:'Markdown',updated:'1w',color:'#42a5f5',activity:[1,1,2,0,3,1,2,1,0,2,1,1],stars:28,vcs:'hg'},
+ {slug:'graph-layout',org:'acme-labs',desc:'Lane layout algorithm for drawing changeset graphs',vis:'public',state:'ready',role:null,lang:'TypeScript',updated:'2w',color:'#3178c6',activity:[0,2,4,3,1,0,2,5,3,1,0,1],stars:16,vcs:'git'},
+ {slug:'payments-core',org:'acme-labs',desc:'',vis:'private',state:'ready',role:null,lang:'Go',updated:'1d',color:'#00acc1',activity:[],stars:0,noaccess:true,vcs:'git'},
+ {slug:'dotfiles',org:'brxj19',desc:'Shell, editor and hgrc configuration',vis:'public',state:'ready',role:'admin',lang:'Shell',updated:'2mo',color:'#4caf50',activity:[0,0,1,0,0,0,0,1,0,0,0,0],stars:4,vcs:'hg'},
+ {slug:'react-dashboard',org:'brxj19',desc:'Personal React admin dashboard',vis:'public',state:'ready',role:'admin',lang:'TypeScript',updated:'1w',color:'#3178c6',activity:[2,1,3,0,2,1,0,3,2,1,0,1],stars:7,vcs:'git'},
+ {slug:'sigma-reckitt',org:'brxj19',desc:'Fork of sigma/sigma-reckitt for experiments',vis:'public',state:'ready',role:'admin',lang:'C++',updated:'3d',color:'#58a6ff',activity:[0,0,1,0,2,1,0,0,1,0,0,1],stars:0,vcs:'hg',forked_from:'sigma/sigma-reckitt',fork_count:0},
+ {slug:'hg-fastexport',org:'brxj19',desc:'My fork — adding JSON output support',vis:'public',state:'ready',role:'admin',lang:'Python',updated:'5d',color:'#3776ab',activity:[0,1,0,2,1,0,1,0,2,0,1,0],stars:1,vcs:'hg',forked_from:'acme-labs/hg-fastexport',fork_count:0},
 ];
 const ALLREPOS=()=>[...repos,...EXTRA];
 const findRepo=slug=>ALLREPOS().find(r=>r.slug===slug);
@@ -2221,6 +2239,7 @@ P.bell='<path d="M6 16h12l-1.5-2V10a4.5 4.5 0 0 0-9 0v4z"/><path d="M10 19a2 2 0
 P.pin='<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>';
 P.merge='<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 7c0 4 4 5 10 5"/>';
 P.pr='<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 4l-2 2 2 2"/>';
+P.fork='<circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M6 8v2a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V8"/><path d="M12 14v2"/>';
 P.prDraft='<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M18 9v.01M18 13v.01"/>';
 P.prClosed='<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M16 6l4 4M20 6l-4 4"/>';
 P.shield='<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>';
@@ -2241,9 +2260,11 @@ function renderSide(seg){
     <div class="pin-h"><h4>Pinned</h4><button class="icon-btn xs" data-menu="pin" aria-haspopup="listbox" aria-expanded="false" data-tip="Pin a repository" aria-label="Pin a repository">${I('plus',14)}</button></div>
     ${pins.length?pins.map(r=>`<a class="pin" href="#/r/${r.slug}"><i style="background:${r.color}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.slug}</span><button class="unpin" aria-label="Unpin ${r.slug}" onclick="event.preventDefault();event.stopPropagation();state.pins=state.pins.filter(x=>x!=='${r.slug}');renderSide(location.hash.slice(2).split('/'));toast('Unpinned ${r.slug}','info','Undo')">${I('x',12)}</button></a>`).join('')
       :`<button class="pin" style="border:1px dashed var(--border-2);background:none;width:100%;color:var(--muted)" data-menu="pin">${I('pin',14)}Pin repositories you use often</button>`}
+    <h4>brxj19</h4>
+    <a class="nav-a ${on('u')}" href="#/u/brxj19">${I('user')}Your repositories</a>
+    <a class="nav-a ${on('settings')}" href="#/settings/profile">${I('gear')}Your settings</a>
     <h4>sigma</h4>
     <a class="nav-a ${on('org')}" href="#/org">${I('org')}Organization</a>
-    <a class="nav-a ${on('settings')}" href="#/settings/profile">${I('gear')}Your settings</a>
     <a class="nav-a ${on('admin')}" href="#/admin">${I('shield')}Forge admin</a>
     <h4>Prototype</h4>
     <a class="nav-a ${on('map')}" href="#/map">${I('map')}Screens &amp; API map</a>
@@ -2369,7 +2390,7 @@ function pageExplore(query){
         ${orgHits.length?`<div class="card" style="margin-bottom:14px">${orgHits.map(o=>`<a class="res" href="#/org"><span class="org-dot" style="width:36px;height:36px;font-size:16px;border-radius:8px">${o.name[0]}</span><div><div class="t">${hi(o.name)}</div><div class="m">Organization, ${o.repos} repositories</div></div></a>`).join('')}</div>`:''}
         <div class="between" style="margin-bottom:10px"><span class="muted" style="font-size:13px">${res.length} repositor${res.length===1?'y':'ies'}${q?` for “${esc(q)}”`:''}</span>${dd('sort','Most watched','','sm')}</div>
         ${res.length?`<div class="card">${res.map(r=>`<a class="res" href="#/r/${r.slug}"><span class="org-dot" style="width:36px;height:36px;font-size:16px;border-radius:8px;background:${r.color}22;color:${r.color}">${r.org[0].toUpperCase()}</span>
-          <div style="display:grid;gap:5px;min-width:0"><div class="row" style="flex-wrap:wrap"><span class="t">${hi(r.org)} / ${hi(r.slug)}</span>${r.vis!=='public'?`<span class="pill">${I(r.vis==='internal'?'org':'lock',11)}${r.vis}</span>`:''}</div>
+          <div style="display:grid;gap:5px;min-width:0"><div class="row" style="flex-wrap:wrap"><span class="t">${hi(r.org)} / ${hi(r.slug)}</span>${vcsBadge(r.vcs||'hg')}${r.vis!=='public'?`<span class="pill">${I(r.vis==='internal'?'org':'lock',11)}${r.vis}</span>`:''}</div>
           ${r.desc?`<p>${hi(r.desc)}</p>`:''}<div class="m"><span class="row" style="gap:5px"><i style="width:8px;height:8px;border-radius:50%;background:${r.color};display:inline-block"></i>${r.lang}</span><span>${I('eye',12)} ${r.stars}</span><span>Updated ${r.updated} ago</span></div></div>
           <span class="hide-m">${sparkline(r.activity.length?r.activity:[0,0],r.color,80,26)}</span></a>`).join('')}</div>`
           :`<div class="card">${es('no-results',{title:`No repositories match “${esc(q)}”`,body:state.anon?'You’re only seeing public repositories. Sign in to search internal and private ones you can access.':'Try fewer words, or clear the filters.',actions:state.anon?'<a class="btn primary" href="#/login">Sign in</a>':`<button class="btn" onclick="state.exLang=state.exOrg=state.exVis='';go('#/explore')">Clear search</button>`})}</div>`}
@@ -2553,11 +2574,19 @@ function webhookDetail(r){
 }
 
 /* ---------- profile ---------- */
-function pageProfile(h){const u=uBy(h);const mine=ALLREPOS().filter(r=>r.vis==='public'&&(r.org==='brxj19'||(u.name==='Brxj19'&&r.org==='sigma')));
+function pageProfile(h){const u=uBy(h);
+  const owned=ALLREPOS().filter(r=>r.org===h&&canSee(r));
+  const forks=owned.filter(r=>r.forked_from);
+  const nonForks=owned.filter(r=>!r.forked_from);
+  const contributed=ALLREPOS().filter(r=>r.vis==='public'&&r.org!==h&&u.name==='Brxj19'&&r.org==='sigma');
+  const tab=state.profileTab||'repos';
+  const repoCard=list=>list.length?list.map(r=>`<a class="res" href="#/r/${r.slug}"><span></span><div style="display:grid;gap:4px"><span class="t">${r.org} / ${r.slug} ${vcsBadge(r.vcs||'hg')}${r.forked_from?`<span class="muted" style="font-size:11px;font-weight:400">${I('fork',11)} ${r.forked_from}</span>`:''}</span><p>${esc(r.desc)}</p></div>${sparkline(r.activity,r.color,72,22)}</a>`).join(''):`<div style="padding:20px;text-align:center" class="muted">No repositories here yet.</div>`;
   return {ws:true,html:`<div class="ws-body"><div class="panes" style="grid-template-columns:260px minmax(0,1fr)">
     <aside class="pane stack" style="gap:12px">${avt(u.name,120)}<div><h1 class="h1">${u.name}</h1><div class="muted">@${u.handle}</div></div>${u.name==='Brxj19'&&!state.anon?'<a class="btn" href="#/settings/profile">Edit profile</a>':''}
       <div class="muted" style="font-size:13px">${I('mail',13)} ${u.email}</div><div><div class="kit-label" style="margin-top:4px">Organizations</div><div class="row">${(u.orgs.length?u.orgs:['—']).map(o=>`<span class="org-dot" style="width:28px;height:28px" title="${o}">${o[0].toUpperCase()}</span>`).join('')}</div></div></aside>
-    <div class="pane stack"><section class="card"><div class="card-h"><h2 class="h2">Public repositories</h2><span class="muted" style="font-size:12px">${mine.length}</span></div>${mine.map(r=>`<a class="res" href="#/r/${r.slug}"><span></span><div style="display:grid;gap:4px"><span class="t">${r.org} / ${r.slug}</span><p>${esc(r.desc)}</p></div>${sparkline(r.activity,r.color,72,22)}</a>`).join('')}</section>
+    <div class="pane stack">
+      <div class="seg">${[['repos','Repositories',nonForks.length],['forks','Forks',forks.length],['contributed','Contributed',contributed.length]].map(([k,l,n])=>`<button class="${tab===k?'on':''}" onclick="state.profileTab='${k}';render()">${l}<span class="n">${n}</span></button>`).join('')}</div>
+      <section class="card">${tab==='repos'?repoCard(nonForks):tab==='forks'?repoCard(forks):repoCard(contributed)}</section>
       <section class="card"><div class="card-h"><h2 class="h2">Changesets</h2></div><div class="card-b">${heatHtml()}</div></section></div></div></div>`}}
 
 /* ---------- forge admin ---------- */
@@ -2600,15 +2629,15 @@ function pageLanding(){
     <span class="row"><a class="btn ghost" href="#/login">Sign in</a><a class="btn primary" href="#/register">Get started</a></span></div></div>
   <div class="lnd-in">
   <section style="padding-top:80px"><div class="land-grid" style="grid-template-columns:1fr 1.05fr;gap:48px">
-    <div><span class="pill blue" style="margin-bottom:18px">${I('zap',12)}Mercurial 6.x and 7.x</span><h1 style="font:46px/1.08 var(--display);margin:0">The forge for teams that chose Mercurial.</h1>
-      <p class="lead" style="font-size:17px;margin-top:18px">Host repositories on your own servers, browse history the way hg models it, and review changes with merge rules that actually hold.</p>
+    <div><span class="pill blue" style="margin-bottom:18px">${I('zap',12)}Mercurial + Git</span><h1 style="font:46px/1.08 var(--display);margin:0">One forge for Mercurial and Git.</h1>
+      <p class="lead" style="font-size:17px;margin-top:18px">Host Mercurial and Git repositories on your own servers. Personal namespaces, forks, collaborators, and review workflows — all self-hosted.</p>
       <div class="row" style="margin-top:26px;flex-wrap:wrap"><a class="btn primary lg" href="#lnd-host" onclick="event.preventDefault();document.getElementById('lnd-host').scrollIntoView({behavior:'smooth'})">Install in 5 minutes</a><a class="btn lg" href="#/explore" onclick="state.anon=true">See a live repository</a></div>
-      <div class="row muted" style="margin-top:22px;font-size:12.5px;gap:18px;flex-wrap:wrap"><span>${I('check',13)} Open source</span><span>${I('check',13)} SSH and HTTPS</span><span>${I('check',13)} No data leaves your network</span></div></div>
+      <div class="row muted" style="margin-top:22px;font-size:12.5px;gap:18px;flex-wrap:wrap"><span>${I('check',13)} Open source</span><span>${I('check',13)} Mercurial + Git</span><span>${I('check',13)} Forks and collaborators</span><span>${I('check',13)} Self-hosted</span></div></div>
     <div class="shot">${TOUR.history[2]().replace('<div class="shot">','<div>')}</div></div></section>
   <section id="lnd-tour"><div class="kick">Product</div><h2 class="sh">Everything in one quiet interface.</h2><p class="lead">Built around how Mercurial works: named branches, bookmarks, phases and tags stay what they are.</p>
     <div class="tour-tabs">${Object.entries(TOUR).map(([k,v])=>`<button class="${state.lndTab===k?'on':''}" onclick="state.lndTab='${k}';const p=document.querySelector('.lnd').scrollTop;render();document.querySelector('.lnd').scrollTop=p">${v[0]}</button>`).join('')}</div>
     <div class="land-grid" style="grid-template-columns:1fr 1.4fr;gap:40px"><div><h3 style="font:20px var(--display);margin:0 0 10px">${t[0]}</h3><p class="lead">${t[1]}</p><a class="link" href="#/docs" style="display:inline-block;margin-top:14px">Read how it works →</a></div>${t[2]()}</div></section>
-  <section><div class="kick">Built for hg</div><h2 class="sh">Not git with the labels changed.</h2>
+  <section><div class="kick">Multi-VCS</div><h2 class="sh">Native support for both worlds.</h2>
     <div class="feat" style="margin-top:28px">${[['Named branches stay named','Every changeset keeps the branch it was made on, and the graph shows it.'],['Bookmarks and phases','Movable pointers and draft/public phases appear where you’d expect.'],['Real server-side merges','Approved pull requests merge on the server under Mercurial’s own locks.'],['hg-native transport','Clone and push over SSH or HTTPS with wire protocol checks, not hooks alone.'],['Short hashes everywhere','Paste any 12-character hash into the revision bar or the command palette.'],['Fast history','One hg call per page of history, with stats for every changeset.']].map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('')}</div></section>
   <section id="lnd-sec"><div class="land-grid" style="grid-template-columns:1fr 1fr;gap:48px"><div><div class="kick">Security</div><h2 class="sh">Designed to be audited.</h2><p class="lead">Every access change, merge and sign-in attempt is an immutable audit event. Platform admins get break-glass access that owners can see.</p>
     <div class="stack" style="margin-top:20px;gap:10px;font-size:13.5px">${['Per-account and per-IP sign-in limits','Tokens scoped to one organization, with expiry','Webhooks signed with HMAC and blocked from private networks','Sessions end after inactivity'].map(s=>`<span class="row">${I('check',15).replace('currentColor','var(--green)')}${s}</span>`).join('')}</div></div>
@@ -2616,9 +2645,9 @@ function pageLanding(){
   <section id="lnd-host"><div class="kick">Self-host</div><h2 class="sh">Running in five minutes.</h2><p class="lead">One compose file brings up the API, web app, SSH gateway, worker and Postgres.</p>
     <div class="land-grid" style="grid-template-columns:1fr 1.2fr;gap:40px;margin-top:24px"><ol style="margin:0;padding-left:18px;line-height:2;color:var(--text-2)"><li>Download the compose file</li><li>Set two secrets and your hostname</li><li>Start it and create the first admin</li><li>Clone over SSH or HTTPS</li></ol>
     <div class="card term" style="position:relative"><div><span class="p">$</span> curl -O https://revforge.dev/compose.yml</div><div><span class="p">$</span> export REVFORGE_SESSION_SECRET_KEY=$(openssl rand -hex 32)</div><div><span class="p">$</span> docker compose up -d</div><div><span class="p">$</span> docker compose exec api revforge create-admin you@example.com</div><div style="color:var(--green)">✓ RevForge is running at https://forge.example.com</div><span style="position:absolute;top:8px;right:8px">${copyBtn('docker compose up -d','Copy')}</span></div></div></section>
-  <section class="faq"><div class="kick">FAQ</div><h2 class="sh" style="margin-bottom:16px">Questions</h2>${[['Which Mercurial versions are supported?','RevForge pins Mercurial 7.x on the server. Clients from 6.0 onward can clone and push.'],['Can I import from hgweb or Heptapod?','Push any existing repository to an empty RevForge repository. History, branches, bookmarks and tags come across intact.'],['Does it support evolve and topics?','Obsolescence markers are stored and served. Topic-aware views are on the roadmap.'],['How do backups work?','Back up the Postgres database and the repository volume. The docs have a tested script.'],['Is there a hosted version?','Not yet. RevForge is self-hosted so your code stays on your network.']].map(([q,a])=>`<details><summary>${q}${I('chev',16)}</summary><p>${a}</p></details>`).join('')}</section>
+  <section class="faq"><div class="kick">FAQ</div><h2 class="sh" style="margin-bottom:16px">Questions</h2>${[['Which version control systems are supported?','Mercurial (6.x/7.x) and Git. Each repository picks its VCS at creation time. Both get the same collaboration features: pull requests, code review, webhooks, and audit.'],['Can I import from hgweb or Heptapod?','Push any existing repository to an empty RevForge repository. History, branches, bookmarks and tags come across intact.'],['Does it support evolve and topics?','Obsolescence markers are stored and served. Topic-aware views are on the roadmap.'],['How do backups work?','Back up the Postgres database and the repository volume. The docs have a tested script.'],['Is there a hosted version?','Not yet. RevForge is self-hosted so your code stays on your network.']].map(([q,a])=>`<details><summary>${q}${I('chev',16)}</summary><p>${a}</p></details>`).join('')}</section>
   <section style="text-align:center;border-bottom:0"><h2 class="sh">Give your hg history a proper home.</h2><div class="row" style="justify-content:center;margin-top:20px"><a class="btn primary lg" href="#/register">Get started</a><a class="btn lg" href="#/docs">Read the docs</a></div></section>
-  <footer class="lnd-foot" style="border-top:1px solid var(--border)"><div><span class="row">${I('logo',18)}<span class="brand-name">RevForge</span></span><p class="muted" style="max-width:32ch">Mercurial-native repository hosting for teams that care about revision history.</p></div>
+  <footer class="lnd-foot" style="border-top:1px solid var(--border)"><div><span class="row">${I('logo',18)}<span class="brand-name">RevForge</span></span><p class="muted" style="max-width:32ch">Self-hosted forge for Mercurial and Git. Personal namespaces, forks, collaborators, and code review.</p></div>
     ${[['Product',['Explore','Pull requests','Security','Changelog']],['Docs',['Quick start','SSH keys','Webhooks','REST API']],['Project',['Source code','Report an issue','License','Contact']]].map(([h,ls])=>`<div><h4>${h}</h4>${ls.map(l=>`<a href="#/docs">${l}</a>`).join('')}</div>`).join('')}</footer>
   </div></div>`};
 }
@@ -2688,6 +2717,11 @@ const API_MAP=[
  {s:'Forge admin',r:'#/admin',st:'new',eps:[['new','GET','/admin/users','platform_admin only (I28)'],['new','POST','/admin/users/{id}/suspend','high-severity audit'],['new','POST','/admin/users/{id}/revoke-sessions',''],['new','POST','/admin/break-glass','reason, repo, duration'],['new','GET','/admin/health','gateways, worker, spool, stuck provisioning']]},
  {s:'Error pages (404, 429, 500)',r:'#/error/500',st:'chg',eps:[['chg','—','error envelope with request_id everywhere','I1']]},
  {s:'Short-hash revision input',r:'rail',st:'chg',eps:[['chg','GET','…/changesets/{node}','resolve 6+ hex prefixes (I11)']]},
+ {s:'Fork a repository',r:'#/r/sigma-reckitt (Fork button)',st:'new',eps:[['new','POST','/{owner}/{repo}/forks','destination namespace + optional name'],['new','GET','/{owner}/{repo}/forks','list forks with counts']]},
+ {s:'Repository collaborators',r:'#/r/sigma-reckitt/settings/access',st:'new',eps:[['new','GET','/{owner}/{repo}/collaborators','direct grants, any user — not just org members'],['new','PUT','/{owner}/{repo}/collaborators/{user}','invite with role (read/write/admin)'],['new','DELETE','/{owner}/{repo}/collaborators/{user}','remove collaborator']]},
+ {s:'User namespace profile',r:'#/u/brxj19',st:'new',eps:[['new','GET','/users/{handle}','public profile + repo counts'],['new','GET','/users/{handle}/repositories?tab=repos|forks','owned repos and forks separately']]},
+ {s:'Git transport (clone, push)',r:'N/A',st:'new',eps:[['new','GET','/git/{owner}/{repo}/info/refs','Git smart HTTP: ref discovery'],['new','POST','/git/{owner}/{repo}/git-upload-pack','Git smart HTTP: fetch'],['new','POST','/git/{owner}/{repo}/git-receive-pack','Git smart HTTP: push'],['new','—','SSH: forced-command for git-upload-pack / git-receive-pack','same auth model as hg SSH gateway']]},
+ {s:'VCS type on new repository',r:'#/new',st:'chg',eps:[['chg','POST','/organizations/{org}/repositories','add vcs_type: hg | git']]},
 ];
 function pageMap(){
   const cnt=k=>API_MAP.filter(m=>m.st===k).length,ec=k=>API_MAP.flatMap(m=>m.eps).filter(e=>e[0]===k).length;
