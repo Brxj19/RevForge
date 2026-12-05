@@ -25,7 +25,7 @@ import { Button, ButtonLink } from "~/ui/Button";
 import { Card } from "~/ui/Card";
 import { CopyLine } from "~/ui/CopyButton";
 import { EmptyState, ErrorState } from "~/ui/EmptyState";
-import { Field, Input, InputGroup } from "~/ui/Field";
+import { Field, Input, InputGroup, Textarea } from "~/ui/Field";
 import { RadioGroup } from "~/ui/Radio";
 import { Select, type SelectOption } from "~/ui/Select";
 import { Skeleton } from "~/ui/Skeleton";
@@ -51,20 +51,10 @@ const NewRepoPage: Component = () => {
 
   const [owner, setOwner] = createSignal("");
   const [displayName, setDisplayName] = createSignal("");
-  const [slug, setSlug] = createSignal("");
-  const [slugManual, setSlugManual] = createSignal(false);
   const [description, setDescription] = createSignal("");
   const [visibility, setVisibility] = createSignal<Visibility>("private");
 
-  // Auto-derive slug from display name until the user edits the slug field directly
-  createEffect(
-    on(displayName, (value) => {
-      if (!slugManual()) {
-        setSlug(deriveRepoSlug(value));
-      }
-    }),
-  );
-
+  const slug = createMemo(() => deriveRepoSlug(displayName()));
   const normalizedSlug = createMemo(() => slug().trim().toLowerCase());
 
   // Debounced slug for server check
@@ -370,14 +360,8 @@ const NewRepoPage: Component = () => {
                     prefix={<span class={styles.slugPrefix}>{owner()}/</span>}
                     placeholder="payments-api"
                     value={slug()}
-                    maxLength={REPO_SLUG_MAX}
+                    readOnly
                     invalid={isSlugInvalid()}
-                    onInput={(
-                      e: InputEvent & { currentTarget: HTMLInputElement },
-                    ) => {
-                      setSlugManual(true);
-                      setSlug(e.currentTarget.value);
-                    }}
                     autocomplete="off"
                     spellcheck={false}
                   />
@@ -389,12 +373,6 @@ const NewRepoPage: Component = () => {
                     >
                       {slugMessage()}
                     </span>
-                    <span
-                      class={styles.charCount}
-                      data-state={charCountState(slug().length, REPO_SLUG_MAX)}
-                    >
-                      {slug().length}/{REPO_SLUG_MAX}
-                    </span>
                   </div>
                 </Field>
                 <Field
@@ -402,10 +380,11 @@ const NewRepoPage: Component = () => {
                   optional
                   error={descriptionError() ?? undefined}
                 >
-                  <Input
+                  <Textarea
                     value={description()}
                     maxLength={REPO_DESCRIPTION_MAX}
                     onInput={(e) => setDescription(e.currentTarget.value)}
+                    rows={3}
                   />
                   <div class={styles.charCountRow}>
                     <span

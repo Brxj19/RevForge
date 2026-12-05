@@ -6,6 +6,7 @@ import {
 import { A, useNavigate } from "@solidjs/router";
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { useAuth } from "~/app/auth";
+import { useCurrentOrg } from "~/app/shell";
 import { ActivityFeedItem } from "~/features/activity";
 import { ApiError, meApi, orgsApi, searchApi } from "~/lib/api";
 import { absoluteTime, shortAge } from "~/lib/format";
@@ -61,14 +62,6 @@ const STATE_TONE: Record<string, PillTone> = {
   failed: "red",
   archived: "neutral",
 };
-
-function readLastOrg(): string | null {
-  try {
-    return localStorage.getItem("revforge.lastOrg");
-  } catch {
-    return null;
-  }
-}
 
 /** Signed-in home page (prototype pageHome, DESIGN.md §2.2 & §8). */
 export default function HomePage() {
@@ -133,32 +126,22 @@ export default function HomePage() {
   const pendingInvites = () =>
     !myInvitations.isPending ? (myInvitations.data ?? []) : [];
 
-  const orgs = createQuery(() => ({
-    queryKey: qk.orgs,
-    queryFn: () => orgsApi.list(),
-    staleTime: 60_000,
-  }));
-
-  const activeOrg = createMemo(() => {
-    const list = !orgs.isPending ? (orgs.data ?? []) : [];
-    if (list.length === 0) return undefined;
-    const saved = readLastOrg();
-    return (saved ? list.find((o) => o.slug === saved) : undefined) ?? list[0];
-  });
-  const orgSlug = () => activeOrg()?.slug;
-  const isOrgOwner = () => activeOrg()?.viewer_role === "owner";
+  const current = useCurrentOrg();
+  const orgSlug = () => current.slug();
+  const isOrgOwner = () => current.org()?.viewer_role === "owner";
 
   const orgMembers = createQuery(() => ({
     queryKey: qk.orgMembers(orgSlug() ?? "", 1),
     queryFn: () => orgsApi.listMembers(orgSlug() ?? "", 1),
-    enabled: Boolean(orgSlug()) && !activeOrg()?.is_personal,
+    enabled: Boolean(orgSlug()) && !current.org()?.is_personal,
     staleTime: 60_000,
   }));
 
   const repos = createQuery(() => ({
     queryKey: ["home", "repos", orgSlug() ?? "all"],
-    queryFn: () => searchApi.repositories({ sort: "updated", org: orgSlug() }),
-    enabled: !orgs.isPending,
+    queryFn: () =>
+      searchApi.repositories({ sort: "updated", org: orgSlug() ?? undefined }),
+    enabled: !current.orgs.isPending,
     staleTime: 60_000,
   }));
 
@@ -531,7 +514,9 @@ export default function HomePage() {
               </Switch>
             </Card>
 
-            <Show when={!activeOrg()?.is_personal ? activeOrg() : undefined}>
+            <Show
+              when={!current.org()?.is_personal ? current.org() : undefined}
+            >
               {(org) => (
                 <Card as="section">
                   <CardHeader>

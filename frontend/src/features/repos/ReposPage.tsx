@@ -6,7 +6,8 @@ import {
 } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useAuth } from "~/app/auth";
-import { orgsApi, reposApi, searchApi } from "~/lib/api";
+import { useCurrentOrg } from "~/app/shell";
+import { reposApi, searchApi } from "~/lib/api";
 import type { OrgRepository, RepoSearchHit } from "~/lib/api/types";
 import { copyText } from "~/lib/clipboard";
 import { absoluteTime, shortAge } from "~/lib/format";
@@ -31,7 +32,7 @@ import { DocumentPage } from "~/ui/WorkspaceLayout";
 import { Icon, type IconName } from "~/ui/icons";
 import styles from "./repos.module.css";
 
-type VisTab = "all" | "public" | "private" | "archived";
+type VisTab = "all" | "public" | "internal" | "private" | "archived";
 type SortKey = "updated" | "name" | "stars";
 
 const PAGE_SIZE = 20;
@@ -83,8 +84,6 @@ interface RepoRowItem {
   watchers: number;
 }
 
-const LAST_ORG_KEY = "revforge.lastOrg";
-
 /** Repositories list page (prototype pageRepos, DESIGN.md §2.2 & §8). */
 export default function ReposPage() {
   const auth = useAuth();
@@ -99,7 +98,7 @@ export default function ReposPage() {
       page: "1",
     },
     {
-      tab: ["all", "public", "private", "archived"] as const,
+      tab: ["all", "public", "internal", "private", "archived"] as const,
       sort: ["updated", "name", "stars"] as const,
     },
   );
@@ -108,45 +107,32 @@ export default function ReposPage() {
     null,
   );
 
-  const orgs = createQuery(() => ({
-    queryKey: qk.orgs,
-    queryFn: () => orgsApi.list(),
-    enabled: auth.status() === "authenticated",
-    staleTime: 60_000,
-  }));
-
-  const activeOrg = createMemo(() => {
-    if (orgs.isPending) return undefined;
-    const list = orgs.data ?? [];
-    if (list.length === 0) return undefined;
-    let last: string | null = null;
-    try {
-      last = localStorage.getItem(LAST_ORG_KEY);
-    } catch {
-      last = null;
-    }
-    if (last && list.some((o) => o.slug === last)) return last;
-    return list[0]?.slug;
-  });
+  const current = useCurrentOrg();
 
   const orgRepos = createQuery(() => ({
-    queryKey: [...qk.repos(activeOrg() ?? ""), "with-archived"],
+    queryKey: [...qk.repos(current.slug() ?? ""), "with-archived"],
     queryFn: async (): Promise<OrgRepository[]> => {
-      const slug = activeOrg();
+      const slug = current.slug();
       if (!slug) return [];
       const list = await reposApi.list(slug, { includeArchived: true });
       return list.map((r) => ({ ...r, organization_slug: slug }));
     },
-    enabled: auth.status() === "authenticated" && Boolean(activeOrg()),
+    enabled: auth.status() === "authenticated" && Boolean(current.slug()),
     staleTime: 30_000,
   }));
 
   // Enrich rows with activity sparkline, colour, and watchers from search index.
   const searchMeta = createQuery(() => ({
-    queryKey: qk.searchRepos("", { sort: "updated", org: activeOrg() ?? "" }),
+    queryKey: qk.searchRepos("", {
+      sort: "updated",
+      org: current.slug() ?? "",
+    }),
     queryFn: () =>
-      searchApi.repositories({ sort: "updated", org: activeOrg() }),
-    enabled: Boolean(activeOrg()),
+      searchApi.repositories({
+        sort: "updated",
+        org: current.slug() ?? undefined,
+      }),
+    enabled: Boolean(current.slug()),
     staleTime: 60_000,
   }));
 
@@ -204,6 +190,7 @@ export default function ReposPage() {
     return {
       all: base.length,
       public: base.filter((r) => r.visibility === "public").length,
+      internal: base.filter((r) => r.visibility === "internal").length,
       private: base.filter((r) => r.visibility === "private").length,
       archived: base.filter((r) => Boolean(r.archived_at)).length,
     };
@@ -212,6 +199,7 @@ export default function ReposPage() {
   const tabOptions = createMemo<readonly SegmentedOption<VisTab>[]>(() => [
     { value: "all", label: "All", count: counts().all },
     { value: "public", label: "Public", count: counts().public },
+    { value: "internal", label: "Internal", count: counts().internal },
     { value: "private", label: "Private", count: counts().private },
     { value: "archived", label: "Archived", count: counts().archived },
   ]);
@@ -220,6 +208,8 @@ export default function ReposPage() {
     let list = queryFiltered();
     if (url.tab === "public")
       list = list.filter((r) => r.visibility === "public");
+    else if (url.tab === "internal")
+      list = list.filter((r) => r.visibility === "internal");
     else if (url.tab === "private")
       list = list.filter((r) => r.visibility === "private");
     else if (url.tab === "archived")
@@ -265,8 +255,8 @@ export default function ReposPage() {
   };
 
   const isLoading = () =>
-    orgs.isPending || (Boolean(activeOrg()) && orgRepos.isPending);
-  const isError = () => orgs.isError || orgRepos.isError;
+    current.orgs.isPending || (Boolean(current.slug()) && orgRepos.isPending);
+  const isError = () => current.orgs.isError || orgRepos.isError;
 
   return (
     <DocumentPage>
@@ -274,8 +264,8 @@ export default function ReposPage() {
         <div>
           <h1 class="h1">Repositories</h1>
           <p class="lead">
-            {activeOrg()
-              ? `Everything you can reach in ${activeOrg()}.`
+            {current.slug()
+              ? `Everything you can reach in ${current.slug()}.`
               : "Everything you can reach."}
           </p>
         </div>
@@ -329,7 +319,7 @@ export default function ReposPage() {
         <Match when={isError()}>
           <Card>
             <ErrorState
-              error={orgs.error ?? orgRepos.error}
+              error={current.orgs.error ?? orgRepos.error}
               what="repositories"
               size="card"
               onRetry={() => void orgRepos.refetch()}
