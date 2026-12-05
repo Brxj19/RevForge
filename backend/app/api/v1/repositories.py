@@ -888,6 +888,7 @@ async def get_repository_transport(
         settings,
         organization_slug=organization.slug,
         repository_slug=repository.slug,
+        username=actor.email,
     )
     ssh_clone_url = build_ssh_clone_url(
         settings,
@@ -979,6 +980,7 @@ async def patch_repository_transport(
         settings,
         organization_slug=organization.slug,
         repository_slug=repository.slug,
+        username=identity.user.email,
     )
     ssh_clone_url = build_ssh_clone_url(
         settings,

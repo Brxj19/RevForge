@@ -51,11 +51,23 @@ def build_https_clone_url(
     *,
     organization_slug: str,
     repository_slug: str,
+    username: str | None = None,
 ) -> str:
     base_url = settings.hg_http_public_base_url or (
         f"{settings.public_base_url}{settings.hg_http_base_path}"
     )
-    return f"{base_url.rstrip('/')}/{organization_slug}/{repository_slug}"
+    url = base_url.rstrip("/")
+    if username:
+        from urllib.parse import quote, urlsplit, urlunsplit
+
+        parts = urlsplit(url)
+        encoded_user = quote(username, safe="")
+        url = urlunsplit(
+            parts._replace(
+                netloc=f"{encoded_user}@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+            )
+        )
+    return f"{url}/{organization_slug}/{repository_slug}"
 
 
 def build_ssh_clone_url(

@@ -456,7 +456,11 @@ export const repoHandlers = [
     if (!r) return notFound();
     const role = roleFor(db.session, r);
     const anonymous = !db.session;
-    const https = `https://revforge.sigma.dev/hg/${r.org}/${r.slug}`;
+    const userEmail = db.session ? (USERS[db.session]?.email ?? "") : "";
+    const encodedUser = encodeURIComponent(userEmail);
+    const https = anonymous
+      ? `https://revforge.sigma.dev/hg/${r.org}/${r.slug}`
+      : `https://${encodedUser}@revforge.sigma.dev/hg/${r.org}/${r.slug}`;
     const ssh = `ssh://hg@revforge.sigma.dev/${r.org}/${r.slug}`;
     const body: RepositoryTransportMetadata = {
       repository: {

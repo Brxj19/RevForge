@@ -7,7 +7,7 @@ import type {
   WebhookDelivery,
   WebhookSecretRotateResponse,
 } from "~/lib/api/types";
-import { db, findRepo, nextRequestId, roleFor } from "../db";
+import { db, findRepo, nextRequestId, roleFor, USERS } from "../db";
 import {
   REPO_PERMISSIONS,
   WEBHOOK_DELIVERIES,
@@ -133,9 +133,11 @@ export const repoSettingsHandlers = [
       },
       https: {
         enabled: true,
-        clone_url: `https://revforge.sigma.dev/hg/${r.org}/${r.slug}`,
-        clone_command: `hg clone https://revforge.sigma.dev/hg/${r.org}/${r.slug}`,
-        username_hint: "your-email@sigma.dev",
+        clone_url: `https://${encodeURIComponent(db.session ? (USERS[db.session]?.email ?? "you") : "you")}@revforge.sigma.dev/hg/${r.org}/${r.slug}`,
+        clone_command: `hg clone https://${encodeURIComponent(db.session ? (USERS[db.session]?.email ?? "you") : "you")}@revforge.sigma.dev/hg/${r.org}/${r.slug}`,
+        username_hint: db.session
+          ? (USERS[db.session]?.email ?? "your-email@sigma.dev")
+          : "your-email@sigma.dev",
         password_hint: "Personal access token",
       },
       ssh: {
