@@ -99,6 +99,27 @@ describe("RepoGeneralPage", () => {
       expect(nameInput.value).toBe(original);
     });
   });
+
+  it("enforces maxLength attributes and blocks saving over-length values", async () => {
+    renderApp("/sigma/sigma-reckitt/settings/general");
+    const nameInput = (await screen.findByLabelText(
+      "Display name",
+    )) as HTMLInputElement;
+    const slugInput = screen.getByLabelText("Slug") as HTMLInputElement;
+    const descInput = screen.getByLabelText(
+      "Description",
+    ) as HTMLTextAreaElement;
+
+    expect(nameInput).toHaveAttribute("maxlength", "64");
+    expect(slugInput).toHaveAttribute("maxlength", "39");
+    expect(descInput).toHaveAttribute("maxlength", "280");
+
+    fireEvent.input(descInput, { target: { value: "x".repeat(281) } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /280 characters or fewer/,
+    );
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
 });
 
 describe("RepoAccessPage", () => {

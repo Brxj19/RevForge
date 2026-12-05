@@ -66,6 +66,25 @@
   border-radius: 0 0 var(--r-card) var(--r-card);
 }
 
+.charCountRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.charCount {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
+}
+
+.charCount[data-state="near"] {
+  color: var(--amber);
+}
+
+.charCount[data-state="over"] {
+  color: var(--red);
+}
+
 /* Default branch selector (matches prototype max-width: 320px dropdown) */
 .branchSelectWrap {
   max-width: 320px;

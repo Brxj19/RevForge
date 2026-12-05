@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
+import { Button } from "../Button";
 import { Popover } from "./Popover";
 
 describe("Popover", () => {
@@ -27,5 +29,50 @@ describe("Popover", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveFocus();
+  });
+
+  it("closes a controlled Button-triggered popover on second click and on outside click", async () => {
+    function Controlled() {
+      const [open, setOpen] = createSignal(false);
+      return (
+        <div>
+          <button type="button">Outside</button>
+          <Popover
+            open={open()}
+            onOpenChange={setOpen}
+            trigger={Button}
+            triggerProps={{ variant: "primary" }}
+            triggerContent="Clone"
+            title="Clone payements-api"
+          >
+            <button type="button">Copy URL</button>
+          </Popover>
+        </div>
+      );
+    }
+
+    render(() => <Controlled />);
+    const trigger = screen.getByRole("button", { name: "Clone" });
+    const outside = screen.getByRole("button", { name: "Outside" });
+
+    // Open, then close by clicking the trigger again.
+    await userEvent.click(trigger);
+    expect(
+      await screen.findByRole("dialog", { name: "Clone payements-api" }),
+    ).toBeInTheDocument();
+    await userEvent.click(trigger);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    // Re-open, then close by clicking outside the popover.
+    await userEvent.click(trigger);
+    expect(
+      await screen.findByRole("dialog", { name: "Clone payements-api" }),
+    ).toBeInTheDocument();
+    await userEvent.click(outside);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 });

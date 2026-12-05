@@ -151,7 +151,7 @@ export default function HomePage() {
   const orgMembers = createQuery(() => ({
     queryKey: qk.orgMembers(orgSlug() ?? "", 1),
     queryFn: () => orgsApi.listMembers(orgSlug() ?? "", 1),
-    enabled: Boolean(orgSlug()),
+    enabled: Boolean(orgSlug()) && !activeOrg()?.is_personal,
     staleTime: 60_000,
   }));
 
@@ -175,16 +175,32 @@ export default function HomePage() {
     }));
   });
 
+  const leadSummary = createMemo(() => {
+    const repoCount = repos.data?.items.length ?? 0;
+    const attn = attentionCount();
+    const org = orgSlug();
+    const repoPart = repos.isPending
+      ? "Loading your workspace"
+      : repoCount === 0
+        ? org
+          ? `No repositories in ${org} yet`
+          : "No repositories yet"
+        : `${repoCount} ${repoCount === 1 ? "repository" : "repositories"}${org ? ` in ${org}` : ""}`;
+    const attnPart = attention.isPending
+      ? ""
+      : attn === 0
+        ? "Nothing needs attention."
+        : `${attn} ${attn === 1 ? "item needs" : "items need"} attention.`;
+    return attnPart ? `${repoPart}. ${attnPart}` : `${repoPart}.`;
+  });
+
   return (
     <Workspace>
       <WsBody>
         <div class={styles.greet}>
           <div>
             <h1 class="h1">Good evening, {name()}</h1>
-            <p class="lead">
-              2 repositories changed since you last looked. One push and one
-              webhook need attention.
-            </p>
+            <p class="lead">{leadSummary()}</p>
           </div>
           <ButtonLink variant="primary" href="/new">
             <Icon name="plus" size={15} />
@@ -253,7 +269,9 @@ export default function HomePage() {
                             class={styles.repoTile}
                           >
                             <div class={styles.between}>
-                              <span class={styles.tileName}>{r.repo_slug}</span>
+                              <span class={styles.tileName}>
+                                {r.display_name || r.repo_slug}
+                              </span>
                               <Show
                                 when={stateTone()}
                                 fallback={
@@ -294,10 +312,7 @@ export default function HomePage() {
                                 </time>
                               </span>
                               <span class={styles.sparkWrap}>
-                                <Sparkline
-                                  values={r.activity}
-                                  color={r.language_color ?? "var(--accent)"}
-                                />
+                                <Sparkline values={r.activity} />
                                 <small>
                                   {totalActivity()} changesets / 12 wk
                                 </small>
@@ -516,7 +531,7 @@ export default function HomePage() {
               </Switch>
             </Card>
 
-            <Show when={activeOrg()}>
+            <Show when={!activeOrg()?.is_personal ? activeOrg() : undefined}>
               {(org) => (
                 <Card as="section">
                   <CardHeader>

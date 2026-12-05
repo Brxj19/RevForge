@@ -98,6 +98,7 @@ export interface OrganizationSummary {
   slug: string;
   display_name: string;
   description: string | null;
+  is_personal?: boolean;
   created_at: string;
   updated_at: string;
   viewer_role: "owner" | "admin" | "member";
@@ -197,6 +198,7 @@ export type ProvisioningErrorCode =
 
 export interface RepositoryDetail extends RepositorySummary {
   organization_slug: string;
+  organization_is_personal?: boolean;
   phase_status: string;
   /** Absent from older servers. */
   provisioning_error?: ProvisioningErrorCode | null;
@@ -929,6 +931,7 @@ export interface AccessRequest {
 export interface PublicUserRepo {
   org_slug: string;
   repo_slug: string;
+  display_name?: string;
   description: string | null;
   language: string | null;
   language_color: string | null;

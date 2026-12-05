@@ -9,7 +9,6 @@ import { useAuth } from "~/app/auth";
 import { orgsApi, reposApi, searchApi } from "~/lib/api";
 import type { OrgRepository, RepoSearchHit } from "~/lib/api/types";
 import { copyText } from "~/lib/clipboard";
-import { stableColor } from "~/lib/colors";
 import { absoluteTime, shortAge } from "~/lib/format";
 import { qk } from "~/lib/query-keys";
 import { useUrlState } from "~/lib/url";
@@ -73,6 +72,7 @@ function statusOf(repo: {
 interface RepoRowItem {
   org_slug: string;
   slug: string;
+  display_name: string;
   description: string | null;
   visibility: "public" | "internal" | "private";
   viewer_role: "read" | "write" | "admin" | null;
@@ -80,7 +80,6 @@ interface RepoRowItem {
   archived_at: string | null;
   updated_at: string;
   activity: number[];
-  color: string;
   watchers: number;
 }
 
@@ -166,21 +165,24 @@ export default function ReposPage() {
     const meta = searchMap();
     return list.map((r) => {
       const hit = meta.get(`${r.organization_slug}/${r.slug}`);
+      const updatedAt =
+        hit?.updated_at &&
+        new Date(hit.updated_at).getTime() > new Date(r.updated_at).getTime()
+          ? hit.updated_at
+          : r.updated_at;
       return {
         org_slug: r.organization_slug,
         slug: r.slug,
+        display_name: r.display_name,
         description: r.description,
         visibility: r.visibility,
         viewer_role: r.viewer_role,
         provisioning_state: r.provisioning_state,
         archived_at: r.archived_at,
-        updated_at: r.updated_at,
+        updated_at: updatedAt,
         activity: r.archived_at
           ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
           : (hit?.activity ?? [0, 0]),
-        color:
-          hit?.language_color ??
-          stableColor(`${r.organization_slug}/${r.slug}`),
         watchers: hit?.watchers ?? 0,
       };
     });
@@ -188,7 +190,8 @@ export default function ReposPage() {
 
   const matchesQuery = (r: RepoRowItem, q: string) => {
     if (!q.trim()) return true;
-    const hay = `${r.slug} ${r.description ?? ""}`.toLowerCase();
+    const hay =
+      `${r.display_name} ${r.slug} ${r.description ?? ""}`.toLowerCase();
     return hay.includes(q.trim().toLowerCase());
   };
 
@@ -223,7 +226,10 @@ export default function ReposPage() {
       list = list.filter((r) => Boolean(r.archived_at));
 
     return [...list].sort((a, b) => {
-      if (url.sort === "name") return a.slug.localeCompare(b.slug);
+      if (url.sort === "name")
+        return (a.display_name || a.slug).localeCompare(
+          b.display_name || b.slug,
+        );
       if (url.sort === "stars") return b.watchers - a.watchers;
       return (
         new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
@@ -398,7 +404,9 @@ export default function ReposPage() {
                       <tr>
                         <Td>
                           <A href={href()} class={styles.repoLink}>
-                            <span class={styles.repoName}>{repo.slug}</span>
+                            <span class={styles.repoName}>
+                              {repo.display_name || repo.slug}
+                            </span>
                             <Show when={repo.description}>
                               <span class={styles.repoDesc}>
                                 {repo.description}
@@ -429,7 +437,6 @@ export default function ReposPage() {
                         <Td class={styles.hideM}>
                           <Sparkline
                             values={repo.activity}
-                            color={repo.color}
                             width={72}
                             height={20}
                           />

@@ -72,6 +72,8 @@ from app.repositories.repositories import get_permission, get_repository_by_slug
 from app.schemas.access_requests import AccessRequestCreate
 from app.schemas.organizations import SlugCheckResponse
 from app.schemas.repositories import (
+    REPO_SLUG_MAX_LENGTH,
+    REPO_SLUG_MIN_LENGTH,
     ChangesetChangedFileResponse,
     ChangesetDetailResponse,
     ChangesetDiffResponse,
@@ -183,6 +185,7 @@ def _serialize_repository_detail(
     *,
     repository: Repository,
     organization_slug: str,
+    organization_is_personal: bool = False,
     viewer_role: RepositoryRole | None,
     can_manage: bool,
     inherited_access: bool,
@@ -205,6 +208,7 @@ def _serialize_repository_detail(
         can_manage=can_manage,
         inherited_access=inherited_access,
         organization_slug=organization_slug,
+        organization_is_personal=organization_is_personal,
         phase_status=repository_phase_status(repository),
         # Recovery details are for the people who can retry; readers only see the state.
         provisioning_error=public_provisioning_error(repository) if can_manage else None,
@@ -661,6 +665,7 @@ async def create_repository_route(
     return _serialize_repository_detail(
         repository=repository,
         organization_slug=organization.slug,
+        organization_is_personal=organization.is_personal,
         viewer_role=RepositoryRole.ADMIN,
         can_manage=True,
         inherited_access=True,
@@ -694,7 +699,11 @@ async def check_repository_slug(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
 
     normalized = s.strip().lower()
-    if len(normalized) < 2 or len(normalized) > 39 or not SLUG_RE.match(normalized):
+    if (
+        len(normalized) < REPO_SLUG_MIN_LENGTH
+        or len(normalized) > REPO_SLUG_MAX_LENGTH
+        or not SLUG_RE.match(normalized)
+    ):
         return SlugCheckResponse(available=False, reason="invalid")
     existing = await get_repository_by_slug(
         session, organization_id=organization.id, slug=normalized
@@ -801,6 +810,7 @@ async def get_repository(
     return _serialize_repository_detail(
         repository=repository,
         organization_slug=organization.slug,
+        organization_is_personal=organization.is_personal,
         viewer_role=viewer_role,
         can_manage=can_manage,
         inherited_access=inherited_access,
@@ -1486,6 +1496,7 @@ async def patch_repository(
     return _serialize_repository_detail(
         repository=repository,
         organization_slug=organization.slug,
+        organization_is_personal=organization.is_personal,
         viewer_role=viewer_role,
         can_manage=can_manage,
         inherited_access=inherited_access,

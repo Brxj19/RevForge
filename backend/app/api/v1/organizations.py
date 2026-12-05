@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -18,6 +19,7 @@ from app.domain.enums import OrganizationRole
 from app.models.invitation import Invitation
 from app.models.organization import Organization
 from app.models.organization_member import OrganizationMember
+from app.models.user import User
 from app.repositories.organizations import get_organization_by_slug
 from app.schemas.access_requests import AccessRequestListResponse, AccessRequestResponse
 from app.schemas.organizations import (
@@ -75,6 +77,7 @@ def _serialize_organization_summary(
         slug=organization.slug,
         display_name=organization.display_name,
         description=organization.description,
+        is_personal=organization.is_personal,
         created_at=organization.created_at,
         updated_at=organization.updated_at,
         viewer_role=membership.role,
@@ -94,6 +97,7 @@ def _serialize_organization_detail(
         slug=organization.slug,
         display_name=organization.display_name,
         description=organization.description,
+        is_personal=organization.is_personal,
         created_at=organization.created_at,
         updated_at=organization.updated_at,
         viewer_role=membership.role,
@@ -197,6 +201,17 @@ async def check_organization_slug(
         return SlugCheckResponse(available=False, reason="reserved")
     existing = await get_organization_by_slug(session, slug=normalized)
     if existing is not None:
+        return SlugCheckResponse(available=False, reason="taken")
+    # Only verified users block org slug creation — unverified handles are
+    # provisional and should not prevent an org from claiming the name.
+    # (check_user_handle in users.py checks ALL org slugs symmetrically.)
+    existing_handle = await session.scalar(
+        select(User.id).where(
+            User.handle == normalized,
+            User.email_verified_at.is_not(None),
+        )
+    )
+    if existing_handle is not None:
         return SlugCheckResponse(available=False, reason="taken")
     return SlugCheckResponse(available=True)
 

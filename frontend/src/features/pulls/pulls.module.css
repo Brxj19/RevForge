@@ -832,8 +832,11 @@
 }
 .pickerList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   max-height: 250px;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
   padding: 4px;
   border-top: 1px solid var(--border);
 }
@@ -845,6 +848,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 7px 8px;
   cursor: pointer;
   color: var(--text);

@@ -9,8 +9,11 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 16px;
+}
+.between > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .title {
   display: flex;
@@ -36,11 +39,14 @@
   color: var(--muted);
   margin: 4px 0 0;
   font-size: 13.5px;
+  max-width: 72ch;
+  overflow-wrap: anywhere;
 }
 .actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 .banner {
   margin-top: 10px;
@@ -156,16 +162,21 @@
 /* ref picker */
 .picker {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 340px;
   max-width: calc(100vw - 32px);
+  overflow: hidden;
 }
 .pickerSearch {
   padding: 8px;
   border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 .pickerList {
   max-height: 340px;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
   padding: 4px;
 }
 .pickerNone {
@@ -376,5 +387,11 @@
   }
   .skHead {
     padding: 14px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .between {
+    flex-wrap: wrap;
   }
 }

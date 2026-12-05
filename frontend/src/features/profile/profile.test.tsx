@@ -88,4 +88,30 @@ describe("ProfilePage", () => {
     const avatars = document.querySelectorAll("[aria-hidden='true']");
     expect(avatars.length).toBeGreaterThan(0);
   });
+
+  it("handles legacy string organization slugs without crashing", async () => {
+    const { http, HttpResponse } = await import("msw");
+    const { server } = await import("~/mocks/server");
+    server.use(
+      http.get("*/api/v1/users/alice", () =>
+        HttpResponse.json({
+          handle: "alice",
+          display_name: "Alice John",
+          email: "alice@example.com",
+          organizations: ["impact-analytics"],
+          is_own_profile: true,
+        }),
+      ),
+    );
+    renderWithProviders(() => <ProfilePage />, {
+      user: fixtureUsers.brxj19,
+      route: "/u/alice",
+      path: "/u/:handle",
+    });
+    expect(await screen.findByText("Alice John")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "impact-analytics" }),
+    ).toHaveAttribute("href", "/org/impact-analytics");
+    expect(screen.getByText("No public repositories")).toBeInTheDocument();
+  });
 });

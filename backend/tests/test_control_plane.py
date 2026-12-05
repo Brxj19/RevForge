@@ -213,9 +213,14 @@ def test_organization_creation_and_last_owner_protection(client, session_factory
     )
     assert last_owner_demotion.status_code == 409
 
+    from uuid import UUID
+
     owner_members = _run_scalars(
         session_factory,
-        select(OrganizationMember).where(OrganizationMember.role == OrganizationRole.OWNER),
+        select(OrganizationMember).where(
+            OrganizationMember.organization_id == UUID(org["id"]),
+            OrganizationMember.role == OrganizationRole.OWNER,
+        ),
     )
     assert len(owner_members) == 1
     assert member_id != org["id"]
@@ -593,3 +598,92 @@ def test_repository_slug_rename_and_archived_delete_flow(client, session_factory
         session_factory, select(Repository).where(Repository.slug == "after-slug")
     )
     assert deleted_record is None
+
+
+def test_repository_field_length_validation(client) -> None:
+    _register(client)
+    create_org = client.post(
+        "/api/v1/organizations",
+        json={"slug": "limits", "display_name": "Limits Org", "description": None},
+        headers=_csrf_headers(client),
+    )
+    assert create_org.status_code == 201
+
+    headers = _csrf_headers(client)
+
+    # Create: reject out-of-range slug, display_name, and description
+    for payload in (
+        {"slug": "a", "display_name": "Too Short Slug", "visibility": "private"},
+        {"slug": "a" * 40, "display_name": "Too Long Slug", "visibility": "private"},
+        {"slug": "valid-slug", "display_name": "D" * 65, "visibility": "private"},
+        {
+            "slug": "valid-slug",
+            "display_name": "Valid Name",
+            "description": "x" * 281,
+            "visibility": "private",
+        },
+    ):
+        resp = client.post(
+            "/api/v1/organizations/limits/repositories",
+            json=payload,
+            headers=headers,
+        )
+        assert resp.status_code == 422
+
+    # Create: accept exact min and max boundaries
+    min_repo = client.post(
+        "/api/v1/organizations/limits/repositories",
+        json={"slug": "ab", "display_name": "A", "description": None, "visibility": "private"},
+        headers=headers,
+    )
+    assert min_repo.status_code == 201
+
+    max_slug = "a" * 39
+    max_name = "D" * 64
+    max_desc = "x" * 280
+    max_repo = client.post(
+        "/api/v1/organizations/limits/repositories",
+        json={
+            "slug": max_slug,
+            "display_name": max_name,
+            "description": max_desc,
+            "visibility": "private",
+        },
+        headers=headers,
+    )
+    assert max_repo.status_code == 201
+    assert max_repo.json()["slug"] == max_slug
+    assert max_repo.json()["display_name"] == max_name
+    assert max_repo.json()["description"] == max_desc
+
+    # Update: reject out-of-range slug, display_name, and description
+    for payload in (
+        {"slug": "b"},
+        {"slug": "b" * 40},
+        {"display_name": "N" * 65},
+        {"description": "y" * 281},
+    ):
+        resp = client.patch(
+            "/api/v1/organizations/limits/repositories/ab",
+            json=payload,
+            headers=headers,
+        )
+        assert resp.status_code == 422
+
+    # Update: accept exact max boundaries
+    updated_slug = "b" * 39
+    updated_name = "N" * 64
+    updated_desc = "y" * 280
+    update_ok = client.patch(
+        "/api/v1/organizations/limits/repositories/ab",
+        json={
+            "slug": updated_slug,
+            "display_name": updated_name,
+            "description": updated_desc,
+        },
+        headers=headers,
+    )
+    assert update_ok.status_code == 200
+    assert update_ok.json()["slug"] == updated_slug
+    assert update_ok.json()["display_name"] == updated_name
+    assert update_ok.json()["description"] == updated_desc

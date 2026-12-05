@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import ensure_utc
+from app.domain.enums import RepositoryVisibility
 from app.models.audit_event import AuditEvent
+from app.models.repository import Repository
+from app.models.repository_event import RepositoryEvent
 
 CONTRIBUTION_EVENT_TYPES = (
     "organization.created",
@@ -31,14 +36,17 @@ class ContributionActivity:
     daily_counts: list[tuple[date, int]]
 
 
-def _normalize_sql_date(value: object) -> date:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        return date.fromisoformat(value)
-    raise TypeError(f"Unsupported SQL date value: {value!r}")
+def push_changeset_count(payload: object) -> int:
+    """Return the number of changesets represented by a push payload."""
+    if not isinstance(payload, dict):
+        return 1
+    raw_count = payload.get("pushed_count")
+    if isinstance(raw_count, int) and not isinstance(raw_count, bool) and raw_count >= 0:
+        return raw_count
+    raw_nodes = payload.get("pushed_nodes")
+    if isinstance(raw_nodes, list) and len(raw_nodes) > 0:
+        return len(raw_nodes)
+    return 1
 
 
 async def list_user_contribution_activity(
@@ -54,32 +62,59 @@ async def list_user_contribution_activity(
     start_at = datetime.combine(start_date, time.min, tzinfo=UTC)
     end_at = datetime.combine(resolved_end_date + timedelta(days=1), time.min, tzinfo=UTC)
 
-    stmt = select(
-        func.date(AuditEvent.created_at).label("activity_date"),
-        func.count(AuditEvent.id).label("activity_count"),
+    counts_by_date: dict[date, int] = defaultdict(int)
+
+    # 1. Count pushed changesets from RepositoryEvent (authoritative push record).
+    push_stmt = select(
+        RepositoryEvent.occurred_at,
+        RepositoryEvent.payload_json,
+    ).where(
+        RepositoryEvent.actor_user_id == user_id,
+        RepositoryEvent.event_type == "repository.push.accepted",
+        RepositoryEvent.occurred_at >= start_at,
+        RepositoryEvent.occurred_at < end_at,
+    )
+    if public_only:
+        push_stmt = push_stmt.join(
+            Repository, RepositoryEvent.repository_id == Repository.id
+        ).where(Repository.visibility == RepositoryVisibility.PUBLIC)
+
+    push_result = await session.execute(push_stmt)
+    for occurred_at, payload_json in push_result.all():
+        event_date = ensure_utc(occurred_at).date()
+        counts_by_date[event_date] += push_changeset_count(payload_json)
+
+    # 2. Count control-plane contribution audit events (skipping push audit events
+    #    linked to a RepositoryEvent so pushes are never double-counted).
+    audit_stmt = select(
+        AuditEvent.event_type,
+        AuditEvent.created_at,
+        AuditEvent.metadata_json,
     ).where(
         AuditEvent.actor_user_id == user_id,
         AuditEvent.event_type.in_(CONTRIBUTION_EVENT_TYPES),
         AuditEvent.created_at >= start_at,
         AuditEvent.created_at < end_at,
     )
-
     if public_only:
-        from app.domain.enums import RepositoryVisibility
-        from app.models.repository import Repository
-
-        stmt = stmt.join(Repository, AuditEvent.repository_id == Repository.id, isouter=True).where(
+        audit_stmt = audit_stmt.join(
+            Repository, AuditEvent.repository_id == Repository.id, isouter=True
+        ).where(
             (AuditEvent.repository_id.is_(None))
             | (Repository.visibility == RepositoryVisibility.PUBLIC)
         )
 
-    stmt = stmt.group_by("activity_date").order_by("activity_date")
-    result = await session.execute(stmt)
+    audit_result = await session.execute(audit_stmt)
+    for event_type, created_at, metadata_json in audit_result.all():
+        if event_type == "repository.push.accepted" and isinstance(metadata_json, dict):
+            if metadata_json.get("repository_event_id"):
+                continue
+            increment = push_changeset_count(metadata_json)
+        else:
+            increment = 1
+        event_date = ensure_utc(created_at).date()
+        counts_by_date[event_date] += increment
 
-    counts_by_date = {
-        _normalize_sql_date(activity_date): int(activity_count)
-        for activity_date, activity_count in result.all()
-    }
     daily_counts = []
     for offset in range(range_days):
         current_date = start_date + timedelta(days=offset)

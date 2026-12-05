@@ -105,13 +105,15 @@
   flex: 1;
 }
 .list {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px;
   min-height: 240px;
 }
 .prev {
   border-left: 1px solid var(--border);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   background: var(--raised);
   font-size: 13px;

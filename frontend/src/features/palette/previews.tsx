@@ -18,7 +18,9 @@ export function RepoPreview(props: { repo: OrgRepository }) {
   return (
     <>
       <div class={styles.prevTitle}>
-        <span class={styles.prevName}>{props.repo.slug}</span>
+        <span class={styles.prevName}>
+          {props.repo.display_name || props.repo.slug}
+        </span>
         <Pill>
           <Icon
             name={props.repo.visibility === "public" ? "globe" : "lock"}

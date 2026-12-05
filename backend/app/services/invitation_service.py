@@ -100,6 +100,8 @@ async def create_invitation(
     request_id: str | None,
 ) -> tuple[Invitation, str]:
     """Create an invitation and return (invitation, raw_token)."""
+    if organization.is_personal:
+        raise ForbiddenError("Personal workspaces do not support organization invitations.")
     if actor_membership.role != OrganizationRole.OWNER:
         raise ForbiddenError("Only organization owners can invite new members.")
 

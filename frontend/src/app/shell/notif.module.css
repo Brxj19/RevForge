@@ -30,7 +30,8 @@
 }
 .list {
   max-height: min(380px, calc(100vh - 140px));
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .loading {
   padding: 16px;

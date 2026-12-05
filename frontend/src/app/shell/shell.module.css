@@ -183,7 +183,8 @@
   position: relative;
   border-right: 1px solid var(--border);
   padding: 10px 8px;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;

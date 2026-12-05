@@ -39,14 +39,18 @@ export interface CommitHoverCardProps {
   node: string;
   /** Row data shown at once while the detail loads. */
   summary?: ChangesetSummary;
-  /** Element the card is attached to (a row, a link) and its props. */
+  /** Element the card is attached to (a hash, a link) and its props. */
   trigger: ValidComponent;
   triggerProps?: Record<string, unknown>;
+  followPointer?: boolean;
+  placement?: "right-start" | "bottom-start" | "top-start";
+  /** Include the changed-files list inside the popover (default true). History hides it because clicking the row expands files inline. */
+  showFiles?: boolean;
   children: JSX.Element;
 }
 
 /**
- * Commit hover card (DESIGN.md §7.6) for history rows, blame messages and recent-changeset links.
+ * Commit hover card (DESIGN.md §7.6) for history hashes, blame messages and recent-changeset links.
  * The body fetches GET R/changesets/{node} only once the card opens; the cache is shared with the
  * detail pane, code view and blame.
  */
@@ -56,6 +60,8 @@ export function CommitHoverCard(props: CommitHoverCardProps) {
       trigger={props.trigger}
       triggerProps={props.triggerProps}
       triggerContent={props.children}
+      followPointer={props.followPointer}
+      placement={props.placement}
       label={`Changeset ${props.node.slice(0, 12)}`}
     >
       <CommitCard
@@ -64,6 +70,7 @@ export function CommitHoverCard(props: CommitHoverCardProps) {
         base={props.base}
         node={props.node}
         summary={props.summary}
+        showFiles={props.showFiles ?? true}
       />
     </HoverCard>
   );
@@ -75,6 +82,7 @@ function CommitCard(props: {
   base: string;
   node: string;
   summary?: ChangesetSummary;
+  showFiles: boolean;
 }) {
   const detail = createChangesetDetailQuery(
     () => props.org,
@@ -127,39 +135,51 @@ function CommitCard(props: {
             </HoverCardSection>
             <HoverCardSection>
               <div class={styles.hcStats}>{statsSentence(cs())}</div>
-              <Switch>
-                <Match when={detail.isPending}>
-                  <SkeletonText lines={["70%", "55%"]} label="Loading files" />
-                </Match>
-                <Match when={detail.isError}>
-                  <p class={styles.hcError} role="status">
-                    {detailErrorText(detail.error)}
-                  </p>
-                </Match>
-                <Match when={files().length > 0}>
-                  <ul class={styles.hcFiles}>
-                    <For each={files().slice(0, 5)}>
-                      {(f) => (
-                        <li>
-                          <ChangeBadge kind={changeKindOf(f.status)} />
-                          <FileIcon name={f.path.split("/").pop() ?? f.path} />
-                          <span class={styles.grow} title={f.path}>
-                            {f.path}
-                          </span>
-                          <FileStat
-                            binary={f.binary}
-                            insertions={f.insertions}
-                            deletions={f.deletions}
-                          />
-                        </li>
-                      )}
-                    </For>
-                    <Show when={files().length > 5}>
-                      <li class="muted">and {files().length - 5} more</li>
-                    </Show>
-                  </ul>
-                </Match>
-              </Switch>
+              <Show when={props.showFiles}>
+                <Switch>
+                  <Match when={detail.isPending}>
+                    <SkeletonText
+                      lines={["70%", "55%"]}
+                      label="Loading files"
+                    />
+                  </Match>
+                  <Match when={detail.isError}>
+                    <p class={styles.hcError} role="status">
+                      {detailErrorText(detail.error)}
+                    </p>
+                  </Match>
+                  <Match when={files().length > 0}>
+                    <ul class={styles.hcFiles}>
+                      <For each={files().slice(0, 5)}>
+                        {(f) => (
+                          <li>
+                            <ChangeBadge kind={changeKindOf(f.status)} />
+                            <FileIcon
+                              name={f.path.split("/").pop() ?? f.path}
+                            />
+                            <span class={styles.grow} title={f.path}>
+                              {f.path}
+                            </span>
+                            <FileStat
+                              binary={f.binary}
+                              insertions={f.insertions}
+                              deletions={f.deletions}
+                            />
+                          </li>
+                        )}
+                      </For>
+                      <Show when={files().length > 5}>
+                        <li class="muted">and {files().length - 5} more</li>
+                      </Show>
+                    </ul>
+                  </Match>
+                </Switch>
+              </Show>
+              <Show when={!props.showFiles && detail.isError}>
+                <p class={styles.hcError} role="status">
+                  {detailErrorText(detail.error)}
+                </p>
+              </Show>
             </HoverCardSection>
             <HoverCardSection tone="actions">
               <Hash node={cs().node} class={styles.hcHash} />

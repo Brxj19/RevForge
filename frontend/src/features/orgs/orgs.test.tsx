@@ -77,6 +77,20 @@ describe("OrgOverviewPage", () => {
       expect(screen.getByText(/people/)).toBeInTheDocument();
     });
   });
+
+  it("renders repository activity sparklines from search data using the palette accent", async () => {
+    renderApp("/org/sigma/overview");
+    const table = await screen.findByRole("table", {
+      name: "Organization repositories",
+    });
+    await waitFor(() => {
+      const sparkPaths = table.querySelectorAll('svg path[fill="none"]');
+      expect(sparkPaths.length).toBeGreaterThan(0);
+      for (const path of sparkPaths) {
+        expect(path).toHaveAttribute("stroke", "var(--accent)");
+      }
+    });
+  });
 });
 
 describe("OrgMembersPage", () => {

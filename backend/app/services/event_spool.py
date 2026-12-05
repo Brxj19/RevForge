@@ -4,13 +4,15 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import ensure_utc
+from app.models.audit_event import AuditEvent
 from app.models.repository import Repository
 from app.models.repository_event import EventSpoolEntry, RepositoryEvent
 
@@ -130,6 +132,19 @@ class FileEventSpoolReader:
                 logger.warning("event_spool.malformed_event_dropped", key=idempotency_key)
                 return "dropped"
             pushed = push_payload(data)
+            event_ts = ensure_utc(occurred_at)
+            auth_method = (
+                str(data.get("authentication_method"))
+                if data.get("authentication_method")
+                else None
+            )
+            source_ip = str(data.get("source_ip")) if data.get("source_ip") else None
+            request_id = str(data.get("request_id")) if data.get("request_id") else None
+            repo_event_id = uuid4()
+
+            if repository.updated_at is None or event_ts > ensure_utc(repository.updated_at):
+                repository.updated_at = event_ts
+
             session.add(
                 EventSpoolEntry(
                     repository_id=repo_id,
@@ -151,17 +166,36 @@ class FileEventSpoolReader:
             )
             session.add(
                 RepositoryEvent(
+                    id=repo_event_id,
                     repository_id=repo_id,
                     event_type=event_type,
                     actor_user_id=actor_user_id,
-                    authentication_method=str(data.get("authentication_method"))
-                    if data.get("authentication_method")
-                    else None,
+                    authentication_method=auth_method,
                     credential_id=credential_id,
-                    source_ip=str(data.get("source_ip")) if data.get("source_ip") else None,
-                    request_id=str(data.get("request_id")) if data.get("request_id") else None,
+                    source_ip=source_ip,
+                    request_id=request_id,
                     payload_json=pushed,
-                    occurred_at=occurred_at,
+                    occurred_at=event_ts,
+                )
+            )
+            audit_metadata: dict[str, object] = {
+                "repository_slug": repository.slug,
+                "repository_event_id": str(repo_event_id),
+                **pushed,
+            }
+            if auth_method:
+                audit_metadata["authentication_method"] = auth_method
+            session.add(
+                AuditEvent(
+                    actor_user_id=actor_user_id,
+                    organization_id=repository.organization_id,
+                    repository_id=repository.id,
+                    event_type=event_type,
+                    severity="normal",
+                    request_id=request_id,
+                    metadata_json=audit_metadata,
+                    created_at=event_ts,
+                    updated_at=event_ts,
                 )
             )
             await session.commit()

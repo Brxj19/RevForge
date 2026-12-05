@@ -1,10 +1,10 @@
 import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
-import { For, Match, Switch, type Component } from "solid-js";
-import { isRetryable, reposApi } from "~/lib/api";
-import type { RepositorySummary } from "~/lib/api/types";
+import { createMemo, For, Match, Switch, type Component } from "solid-js";
+import { isRetryable, reposApi, searchApi } from "~/lib/api";
+import type { RepoSearchHit, RepositorySummary } from "~/lib/api/types";
 import { qk } from "~/lib/query-keys";
-import { relativeTime } from "~/lib/format";
+import { absoluteTime, relativeTime } from "~/lib/format";
 import { AvatarStack } from "~/ui/Avatar";
 import { ButtonLink } from "~/ui/Button";
 import { Card, CardBody, CardHeader } from "~/ui/Card";
@@ -43,36 +43,22 @@ function stateTone(s: string): PillTone {
   return "red";
 }
 
-const SPARK_COLORS: Record<string, string> = {
-  ready: "#3fb950",
-  provisioning: "#e3b341",
-  archived: "#8b8b8b",
-  failed: "#f85149",
-  unprovisioned: "#8b8b8b",
-};
-
-function hashCode(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = ((h << 5) - h + s.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h);
+function latestIso(a: string, b?: string): string {
+  if (!b) return a;
+  return new Date(b).getTime() > new Date(a).getTime() ? b : a;
 }
 
-function mockActivity(slug: string, state: string): number[] {
-  if (state === "archived") return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const seed = hashCode(slug);
-  return Array.from({ length: 12 }, (_, i) => {
-    const v = (seed * (i + 1) * 7 + i * 13) % 15;
-    return state === "provisioning" ? Math.min(v, 3) : v;
-  });
-}
-
-function RepoRow(props: { repo: RepositorySummary; org: string }) {
+function RepoRow(props: {
+  repo: RepositorySummary;
+  org: string;
+  searchHit?: RepoSearchHit;
+}) {
   const activity = () =>
-    mockActivity(props.repo.slug, props.repo.provisioning_state);
-  const sparkColor = () =>
-    SPARK_COLORS[props.repo.provisioning_state] ?? "#58a6ff";
+    props.repo.archived_at
+      ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      : (props.searchHit?.activity ?? [0, 0]);
+  const updatedAt = () =>
+    latestIso(props.repo.updated_at, props.searchHit?.updated_at);
 
   return (
     <tr>
@@ -81,7 +67,9 @@ function RepoRow(props: { repo: RepositorySummary; org: string }) {
           href={`/${encodeURIComponent(props.org)}/${encodeURIComponent(props.repo.slug)}`}
           class={styles.repoLink}
         >
-          <span class={styles.repoSlug}>{props.repo.slug}</span>
+          <span class={styles.repoSlug}>
+            {props.repo.display_name || props.repo.slug}
+          </span>
           {props.repo.description && (
             <span class={styles.repoDesc}>{props.repo.description}</span>
           )}
@@ -106,14 +94,13 @@ function RepoRow(props: { repo: RepositorySummary; org: string }) {
         </Pill>
       </Td>
       <Td class={styles.activityCell}>
-        <Sparkline
-          values={activity()}
-          color={sparkColor()}
-          width={72}
-          height={20}
-        />
+        <Sparkline values={activity()} width={72} height={20} />
       </Td>
-      <Td numeric>{relativeTime(props.repo.updated_at)}</Td>
+      <Td numeric>
+        <time datetime={updatedAt()} title={absoluteTime(updatedAt())}>
+          {relativeTime(updatedAt())}
+        </time>
+      </Td>
     </tr>
   );
 }
@@ -126,6 +113,22 @@ const OrgOverviewPage: Component = () => {
     queryFn: () => reposApi.list(params.org),
     retry: (count: number, err: unknown) => count < 2 && isRetryable(err),
   }));
+
+  const searchMeta = createQuery(() => ({
+    queryKey: qk.searchRepos("", { sort: "updated", org: params.org }),
+    queryFn: () => searchApi.repositories({ sort: "updated", org: params.org }),
+    enabled: Boolean(params.org),
+    staleTime: 60_000,
+  }));
+
+  const searchMap = createMemo(() => {
+    const map = new Map<string, RepoSearchHit>();
+    if (searchMeta.isPending) return map;
+    for (const hit of searchMeta.data?.items ?? []) {
+      map.set(hit.repo_slug, hit);
+    }
+    return map;
+  });
 
   const membersQuery = useOrgMembers(
     () => params.org,
@@ -192,7 +195,13 @@ const OrgOverviewPage: Component = () => {
                 </thead>
                 <tbody>
                   <For each={repos()}>
-                    {(repo) => <RepoRow repo={repo} org={params.org} />}
+                    {(repo) => (
+                      <RepoRow
+                        repo={repo}
+                        org={params.org}
+                        searchHit={searchMap().get(repo.slug)}
+                      />
+                    )}
                   </For>
                 </tbody>
               </Table>

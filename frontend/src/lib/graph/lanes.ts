@@ -26,6 +26,7 @@ export interface StableBranchLaneNode {
 export interface StableBranchLaneResult {
   laneByNode: Map<string, number>;
   colorKeyByNode: Map<string, string>;
+  colorIndexByNode: Map<string, number>;
   laneCount: number;
   primaryBranchName: string;
   laneByBranch: Map<string, number>;
@@ -206,6 +207,29 @@ function pickAnchorParent(
   )[0] as ChangesetSummary;
 }
 
+interface LaneSpan {
+  top: number;
+  bottom: number;
+  commitRows: Set<number>;
+}
+
+function spansOverlap(a: LaneSpan, b: LaneSpan): boolean {
+  if (
+    a.commitRows.has(b.top) ||
+    a.commitRows.has(b.bottom) ||
+    b.commitRows.has(a.top) ||
+    b.commitRows.has(a.bottom)
+  ) {
+    return true;
+  }
+  if (a.top === a.bottom && b.top === b.bottom) return a.top === b.top;
+  if (a.top === a.bottom) return b.top <= a.top && a.top <= b.bottom;
+  if (b.top === b.bottom) return a.top <= b.top && b.top <= a.bottom;
+  // Touching at a shared merge/branch-point row on another lane (e.g. default)
+  // does not collide on the feature lane.
+  return a.top < b.bottom && b.top < a.bottom;
+}
+
 function allocateLane(usedLanes: Set<number>, desiredLane: number) {
   let candidate = Math.max(desiredLane, 1);
   while (usedLanes.has(candidate)) {
@@ -213,6 +237,62 @@ function allocateLane(usedLanes: Set<number>, desiredLane: number) {
   }
   usedLanes.add(candidate);
   return candidate;
+}
+
+function allocateCompactedLane(
+  occupiedByLane: Map<number, LaneSpan[]>,
+  desiredLane: number,
+  span: LaneSpan,
+): number {
+  let candidate = Math.max(desiredLane, 1);
+  while (
+    (occupiedByLane.get(candidate) ?? []).some((existing) =>
+      spansOverlap(existing, span),
+    )
+  ) {
+    candidate += 1;
+  }
+  const list = occupiedByLane.get(candidate) ?? [];
+  list.push(span);
+  occupiedByLane.set(candidate, list);
+  return candidate;
+}
+
+function computeBranchSpan(
+  branch: string,
+  changesets: ChangesetSummary[],
+  displayIndexByNode: Map<string, number>,
+  childrenByNode: Map<string, string[]>,
+  changesetByNode: Map<string, ChangesetSummary>,
+): LaneSpan {
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  const commitRows = new Set<number>();
+
+  changesets.forEach((changeset, rowIndex) => {
+    if (changeset.branch !== branch) return;
+    commitRows.add(rowIndex);
+    top = Math.min(top, rowIndex);
+    bottom = Math.max(bottom, rowIndex);
+
+    for (const childNode of childrenByNode.get(changeset.node) ?? []) {
+      const childRow = displayIndexByNode.get(childNode);
+      if (childRow !== undefined) top = Math.min(top, childRow);
+    }
+    for (const parentNode of changeset.parents) {
+      if (!changesetByNode.has(parentNode)) {
+        bottom = Math.max(bottom, changesets.length);
+        continue;
+      }
+      const parentRow = displayIndexByNode.get(parentNode);
+      if (parentRow !== undefined) bottom = Math.max(bottom, parentRow);
+    }
+  });
+
+  if (!Number.isFinite(top) || !Number.isFinite(bottom)) {
+    return { top: 0, bottom: 0, commitRows };
+  }
+  return { top, bottom, commitRows };
 }
 
 function buildBranchBirths(
@@ -315,6 +395,7 @@ export function assignStableBranchLanes(
     return {
       laneByNode: new Map(),
       colorKeyByNode: new Map(),
+      colorIndexByNode: new Map(),
       laneCount: 1,
       laneByBranch: new Map([["default", 0]]),
       nodes: [],
@@ -324,6 +405,9 @@ export function assignStableBranchLanes(
 
   const primaryBranchName = findPrimaryBranch(changesets);
   const oldestFirst = [...changesets].reverse();
+  const displayIndexByNode = new Map(
+    changesets.map((changeset, index) => [changeset.node, index]),
+  );
   const { changesetByNode, childrenByNode, oldestIndexByNode } =
     buildGraphRelations(changesets);
   const preferredContinuationChildByParent = new Map<string, string>();
@@ -346,6 +430,8 @@ export function assignStableBranchLanes(
   });
 
   const laneByBranch = new Map<string, number>([[primaryBranchName, 0]]);
+  const colorIndexByBranch = new Map<string, number>([[primaryBranchName, 0]]);
+  const occupiedByLane = new Map<number, LaneSpan[]>();
   const usedLanes = new Set<number>([0]);
   const branchBirths = buildBranchBirths(
     oldestFirst,
@@ -354,6 +440,7 @@ export function assignStableBranchLanes(
     oldestIndexByNode,
   );
 
+  let nextColorIndex = 1;
   branchBirths.forEach((branchBirth) => {
     const anchorParent = pickAnchorParent(
       {
@@ -372,11 +459,23 @@ export function assignStableBranchLanes(
     const desiredLane = anchorParent
       ? (laneByBranch.get(anchorParent.branch) ?? 0) + 1
       : 1;
-    laneByBranch.set(branchBirth.branch, allocateLane(usedLanes, desiredLane));
+    const span = computeBranchSpan(
+      branchBirth.branch,
+      changesets,
+      displayIndexByNode,
+      childrenByNode,
+      changesetByNode,
+    );
+    const lane = allocateCompactedLane(occupiedByLane, desiredLane, span);
+    laneByBranch.set(branchBirth.branch, lane);
+    usedLanes.add(lane);
+    colorIndexByBranch.set(branchBirth.branch, nextColorIndex);
+    nextColorIndex += 1;
   });
 
   const laneByNode = new Map<string, number>();
   const colorKeyByNode = new Map<string, string>();
+  const colorIndexByNode = new Map<string, number>();
   const reasonByNode = new Map<string, string>();
   const laneOwnerByNode = new Map<string, string>();
 
@@ -388,8 +487,10 @@ export function assignStableBranchLanes(
     const branchName = changeset.branch || "";
     if (branchName && laneByBranch.has(branchName)) {
       const lane = laneByBranch.get(branchName) ?? 0;
+      const colorIndex = colorIndexByBranch.get(branchName) ?? lane;
       laneByNode.set(changeset.node, lane);
-      colorKeyByNode.set(changeset.node, colorKeyForLane(lane));
+      colorIndexByNode.set(changeset.node, colorIndex);
+      colorKeyByNode.set(changeset.node, colorKeyForLane(colorIndex));
       laneOwnerByNode.set(changeset.node, branchName);
       reasonByNode.set(
         changeset.node,
@@ -409,6 +510,7 @@ export function assignStableBranchLanes(
       usedLanes,
     );
     laneByNode.set(changeset.node, virtualAssignment.lane);
+    colorIndexByNode.set(changeset.node, virtualAssignment.lane);
     colorKeyByNode.set(changeset.node, colorKeyForLane(virtualAssignment.lane));
     laneOwnerByNode.set(changeset.node, `virtual:${changeset.node}`);
     reasonByNode.set(changeset.node, virtualAssignment.reason);
@@ -452,6 +554,7 @@ export function assignStableBranchLanes(
   return {
     laneByNode,
     colorKeyByNode,
+    colorIndexByNode,
     laneCount: Math.max(...laneByNode.values(), 0) + 1,
     primaryBranchName,
     laneByBranch,

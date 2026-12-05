@@ -38,6 +38,7 @@ from app.core.security import (
 )
 from app.models.auth_token import EmailVerificationToken, PasswordResetToken
 from app.models.break_glass_session import BreakGlassSession
+from app.models.organization import Organization
 from app.models.user import User
 from app.models.user_password_credential import UserPasswordCredential
 from app.models.user_session import UserSession
@@ -55,6 +56,7 @@ from app.services.errors import (
     SessionIdleTimeoutError,
     ValidationFailure,
 )
+from app.services.organization_service import ensure_personal_organization
 
 INVALID_CREDENTIALS_MESSAGE = "That email and password don\u2019t match."
 REGISTER_ACCEPTED_MESSAGE = "Check your email to verify your account."
@@ -137,7 +139,10 @@ async def register_user(
         existing_handle = await session.scalar(
             select(User.id).where(User.handle == explicit_handle)
         )
-        if existing_handle is not None:
+        existing_org = await session.scalar(
+            select(Organization.id).where(Organization.slug == explicit_handle)
+        )
+        if existing_handle is not None or existing_org is not None:
             raise ConflictError("That username is already taken.")
 
     existing_result = await session.execute(
@@ -508,6 +513,12 @@ async def verify_email_token(
         .values(used_at=now)
     )
     record.user.email_verified_at = now
+    await ensure_personal_organization(
+        session,
+        user=record.user,
+        request_id=request_id,
+        commit=False,
+    )
     await record_audit_event(
         session,
         event_type="auth.email.verified",
@@ -953,8 +964,11 @@ async def _ensure_unique_handle(session: AsyncSession, base: str) -> str:
     counter = 1
     while True:
         if not is_reserved_slug(candidate):
-            existing = await session.scalar(select(User.id).where(User.handle == candidate))
-            if existing is None:
+            existing_user = await session.scalar(select(User.id).where(User.handle == candidate))
+            existing_org = await session.scalar(
+                select(Organization.id).where(Organization.slug == candidate)
+            )
+            if existing_user is None and existing_org is None:
                 return candidate
         suffix = str(counter)
         candidate = f"{base[: 39 - len(suffix) - 1]}-{suffix}"

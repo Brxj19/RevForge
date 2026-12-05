@@ -195,7 +195,9 @@ class MercurialSshGateway:
                 request_id.encode(),
                 b"revforge",
             )
-            event_spool_dir = os.environ.get("REVFORGE_EVENT_SPOOL_DIR", "")
+            event_spool_dir = (
+                os.environ.get("REVFORGE_EVENT_SPOOL_DIR") or self._settings.event_spool_dir
+            )
             if event_spool_dir:
                 baseui.setconfig(
                     b"revforge", b"event_spool_dir", event_spool_dir.encode(), b"revforge"

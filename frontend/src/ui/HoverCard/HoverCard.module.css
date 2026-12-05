@@ -8,6 +8,8 @@
   box-shadow: var(--shadow-hovercard);
   font-size: 13px;
   overflow: hidden;
+}
+.card[data-expanded] {
   animation: hcin var(--t-fast) ease-out;
 }
 .sec {

@@ -31,6 +31,9 @@
 .list {
   overflow: hidden;
 }
+.historyPane {
+  scrollbar-gutter: stable;
+}
 .rows {
   position: relative;
 }
@@ -105,6 +108,25 @@
   white-space: nowrap;
   overflow: hidden;
 }
+.hashTrigger {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  margin: -1px -5px;
+  border-radius: 4px;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.hashTrigger:hover,
+.hashTrigger:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+.hashTrigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .mergePill {
   height: 18px;
 }
@@ -151,6 +173,113 @@
 }
 .skMain {
   display: grid;
+  gap: 6px;
+}
+
+/* inline changed-files drawer (VS Code Git Graph style) */
+.expanded {
+  overflow: hidden;
+  background: var(--raised);
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.expandedInner {
+  display: grid;
+  grid-template-columns: var(--gw, 72px) minmax(0, 1fr);
+}
+.expandedBody {
+  min-width: 0;
+  border-left: 1px solid var(--border-2);
+  padding: 6px 12px 8px 10px;
+  display: grid;
+  gap: 6px;
+}
+.expandedMsg {
+  margin: 0;
+  padding: 2px 6px 4px;
+  white-space: pre-wrap;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.expandedStatus {
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.inlineFiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.inlineFileLink,
+.inlineFileSkeleton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  font: 12.5px var(--mono);
+  color: var(--text);
+}
+.inlineFileLink:hover {
+  background: var(--hover);
+}
+.filePath {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fileName {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.fileDir {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.expandedFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.expandedLinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.expandedAction {
+  color: var(--accent);
+}
+.expandedAction:hover {
+  text-decoration: underline;
+}
+.expandedParents {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 

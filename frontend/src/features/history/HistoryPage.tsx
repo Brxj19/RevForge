@@ -33,10 +33,10 @@ import { Segmented } from "~/ui/Segmented";
 import { Select, type SelectOption } from "~/ui/Select";
 import { Skeleton } from "~/ui/Skeleton";
 import { Pane, Panes, WsBody } from "~/ui/WorkspaceLayout";
-import { DetailPane } from "./DetailPane";
 import { changesetPath } from "./format";
 import { GraphColumn } from "./GraphColumn";
 import { HistoryRow } from "./HistoryRow";
+import { InlineFilesDrawer } from "./InlineFilesDrawer";
 import { createHistoryQuery } from "./queries";
 import styles from "./history.module.css";
 
@@ -81,15 +81,25 @@ export default function HistoryPage() {
   const pages = () => (history.isSuccess ? history.data.pages : []);
   const rows = createMemo(() => pages().flatMap((p) => p.changesets));
   const lastPage = () => pages().at(-1);
+  const selected = () => url.node || null;
+  const [closingNode, setClosingNode] = createSignal<string | null>(null);
+  const [expandedHeight, setExpandedHeight] = createSignal(0);
+  const renderedNode = () => selected() ?? closingNode();
+  const selectedIndex = createMemo(() => {
+    const node = renderedNode();
+    if (!node || narrow()) return -1;
+    return rows().findIndex((r) => r.node === node);
+  });
   const showGraph = () => url.view === "graph" && !filtered();
   const geometry = createMemo(() =>
     showGraph()
-      ? graphGeometry(rows(), { openEnded: !!history.hasNextPage })
+      ? graphGeometry(rows(), {
+          openEnded: !!history.hasNextPage,
+          expandedIndex: selectedIndex(),
+          expandedHeight: selectedIndex() >= 0 ? expandedHeight() : 0,
+        })
       : null,
   );
-  const selected = () => url.node || null;
-  const showDetail = () => !!selected() && !narrow();
-  const selectedRow = () => rows().find((r) => r.node === selected());
   const emptyRepo = () =>
     !filtered() && rows().length === 0 && !history.hasNextPage;
   const transport = createTransportQuery(
@@ -99,6 +109,7 @@ export default function HistoryPage() {
   );
 
   const rowEls = new Map<string, HTMLElement>();
+  let paneEl: HTMLElement | undefined;
   // Keyboard moves settle before the detail pane fetches (S4: rate-limit bucket per user).
   const [keyboardMove, setKeyboardMove] = createSignal(false);
   const focusTarget = () =>
@@ -107,10 +118,25 @@ export default function HistoryPage() {
       : rows()[0]?.node;
 
   const open = (node: string) => navigate(changesetPath(repo.base(), node));
+  const closeDrawer = (focusBack?: string) => {
+    const current = selected();
+    if (!current) return;
+    setClosingNode(current);
+    setUrl({ node: "" });
+    if (focusBack) rowEls.get(focusBack)?.focus();
+  };
   const activate = (node: string) => {
     setKeyboardMove(false);
-    if (narrow()) open(node);
-    else setUrl({ node: selected() === node ? "" : node });
+    if (narrow()) {
+      open(node);
+      return;
+    }
+    if (selected() === node) {
+      closeDrawer();
+    } else {
+      setClosingNode(null);
+      setUrl({ node });
+    }
   };
   const focusRow = (node: string) => {
     const el = rowEls.get(node);
@@ -134,6 +160,7 @@ export default function HistoryPage() {
       ];
     if (!next) return;
     setKeyboardMove(true);
+    setClosingNode(null);
     if (!narrow()) setUrl({ node: next.node }, { replace: true });
     focusRow(next.node);
   };
@@ -151,7 +178,7 @@ export default function HistoryPage() {
       activate(row.dataset.node);
     } else if (e.key === "Escape" && !isHoverCardOpen() && selected()) {
       e.preventDefault();
-      setUrl({ node: "" });
+      closeDrawer();
     }
   };
   useShortcut({
@@ -273,8 +300,14 @@ export default function HistoryPage() {
           </button>
         </Callout>
       </Show>
-      <Panes columns={showDetail() ? "minmax(0,1fr) 360px" : "minmax(0,1fr)"}>
-        <Pane flush as="section" aria-label="Changesets">
+      <Panes columns="minmax(0,1fr)">
+        <Pane
+          flush
+          as="section"
+          class={styles.historyPane}
+          aria-label="Changesets"
+          ref={(el: HTMLElement) => (paneEl = el)}
+        >
           <Switch>
             <Match when={history.isPending}>
               <HistorySkeleton />
@@ -337,16 +370,45 @@ export default function HistoryPage() {
                   </Show>
                   <For each={rows()}>
                     {(c) => (
-                      <HistoryRow
-                        changeset={c}
-                        org={repo.org()}
-                        repo={repo.repo()}
-                        base={repo.base()}
-                        selected={c.node === selected()}
-                        tabbable={c.node === focusTarget()}
-                        onActivate={activate}
-                        ref={(el) => rowEls.set(c.node, el)}
-                      />
+                      <>
+                        <HistoryRow
+                          changeset={c}
+                          org={repo.org()}
+                          repo={repo.repo()}
+                          base={repo.base()}
+                          selected={c.node === selected()}
+                          tabbable={c.node === focusTarget()}
+                          onActivate={activate}
+                          ref={(el) => rowEls.set(c.node, el)}
+                        />
+                        <Show when={!narrow() && c.node === renderedNode()}>
+                          <InlineFilesDrawer
+                            org={repo.org()}
+                            repo={repo.repo()}
+                            base={repo.base()}
+                            node={c.node}
+                            summary={c}
+                            settleMs={keyboardMove() ? 250 : 0}
+                            closing={c.node === closingNode()}
+                            getScrollContainer={() => paneEl}
+                            getAnchorRow={() => rowEls.get(c.node)}
+                            onHeightChange={setExpandedHeight}
+                            onSelect={(n) => {
+                              setKeyboardMove(false);
+                              setClosingNode(null);
+                              setUrl({ node: n });
+                              if (rowEls.has(n)) focusRow(n);
+                            }}
+                            onClose={() => closeDrawer(c.node)}
+                            onClosed={() => {
+                              if (closingNode() === c.node) {
+                                setClosingNode(null);
+                                setExpandedHeight(0);
+                              }
+                            }}
+                          />
+                        </Show>
+                      </>
                     )}
                   </For>
                 </div>
@@ -367,30 +429,6 @@ export default function HistoryPage() {
             </Match>
           </Switch>
         </Pane>
-        <Show when={showDetail() && selected()}>
-          {(node) => (
-            <Pane flush>
-              <DetailPane
-                org={repo.org()}
-                repo={repo.repo()}
-                base={repo.base()}
-                node={node()}
-                summary={selectedRow()}
-                settleMs={keyboardMove() ? 250 : 0}
-                onSelect={(n) => {
-                  setKeyboardMove(false);
-                  setUrl({ node: n });
-                  if (rowEls.has(n)) focusRow(n);
-                }}
-                onClose={() => {
-                  const n = node();
-                  setUrl({ node: "" });
-                  rowEls.get(n)?.focus();
-                }}
-              />
-            </Pane>
-          )}
-        </Show>
       </Panes>
     </WsBody>
   );

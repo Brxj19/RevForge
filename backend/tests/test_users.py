@@ -170,10 +170,28 @@ def test_public_profile_shows_org_memberships(client) -> None:
     _register(client, email="alice@example.com", display_name="Alice")
     handle = _get_handle(client)
     _create_org(client, slug="myorg")
+    repo_resp = client.post(
+        "/api/v1/organizations/myorg/repositories",
+        json={
+            "slug": "public-demo",
+            "display_name": "Public Demo",
+            "description": "Demo repo",
+            "visibility": "public",
+        },
+        headers=_csrf(client),
+    )
+    assert repo_resp.status_code == 201
 
     resp = client.get(f"/api/v1/users/{handle}")
     assert resp.status_code == 200
-    assert "myorg" in resp.json()["organizations"]
+    body = resp.json()
+    assert {"slug": "myorg", "display_name": "Myorg"} in body["organizations"]
+    assert any(
+        r["org_slug"] == "myorg"
+        and r["repo_slug"] == "public-demo"
+        and r["display_name"] == "Public Demo"
+        for r in body["public_repos"]
+    )
 
 
 # ---------------------------------------------------------------------------

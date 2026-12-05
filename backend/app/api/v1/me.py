@@ -388,6 +388,7 @@ async def accept_my_invitation_route(
             slug=org.slug,
             display_name=org.display_name,
             description=org.description,
+            is_personal=org.is_personal,
             created_at=org.created_at,
             updated_at=org.updated_at,
             viewer_role=OrganizationRole(invitation.role),

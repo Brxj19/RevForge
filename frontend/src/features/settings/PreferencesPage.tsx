@@ -1,4 +1,5 @@
 import { For, Show, type Component } from "solid-js";
+import { useAuth } from "~/app/auth";
 import { ApiError } from "~/lib/api/client";
 import type { AccentPalette } from "~/lib/api/types";
 import { Button } from "~/ui/Button";
@@ -35,19 +36,35 @@ const PALETTES: PaletteDef[] = [
   { id: "luxury", name: "Amber", swatches: ["#F59E0B", "#D4AF37", "#FF6B6B"] },
 ];
 
-function applyAccent(hex: string) {
+function applyAccent(palette: PaletteDef, userId: string | undefined) {
   const r = document.documentElement.style;
-  r.setProperty("--accent", hex);
-  r.setProperty("--accent-bg", hex + "22");
-  r.setProperty("--accent-line", hex + "66");
+  if (palette.id === "default") {
+    for (const p of ["--accent", "--accent-bg", "--accent-line"]) {
+      r.removeProperty(p);
+    }
+  } else {
+    const hex = palette.swatches[0];
+    r.setProperty("--accent", hex);
+    r.setProperty("--accent-bg", `${hex}22`);
+    r.setProperty("--accent-line", `${hex}66`);
+  }
+  try {
+    localStorage.setItem(
+      `revforge.accent.${userId ?? "anonymous"}`,
+      palette.id,
+    );
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const PreferencesPage: Component = () => {
+  const auth = useAuth();
   const prefs = usePreferences();
   const save = useSavePreferences();
 
   const handleAccent = (palette: PaletteDef) => {
-    applyAccent(palette.swatches[0]);
+    applyAccent(palette, auth.user()?.id);
     save.mutate({ accent: palette.id });
     showToast({ message: "Accent updated" });
   };

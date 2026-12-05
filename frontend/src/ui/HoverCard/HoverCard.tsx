@@ -8,10 +8,10 @@ import {
 } from "solid-js";
 import styles from "./HoverCard.module.css";
 
-/** DESIGN.md §7.6 timings. */
-export const HOVER_OPEN_DELAY = 450;
-/** Moving between rows while a card is (or just was) open. */
-export const HOVER_SWITCH_DELAY = 90;
+/** Deliberate hover delay so casual pointer movement while reading doesn't trigger popovers. */
+export const HOVER_OPEN_DELAY = 850;
+/** Moving between triggers while a card is (or just was) open. */
+export const HOVER_SWITCH_DELAY = 300;
 export const HOVER_CLOSE_DELAY = 220;
 const SWITCH_WINDOW = 300;
 /** The card's top sits this far above the pointer (prototype hcShow: top = y - 28). */

@@ -21,9 +21,10 @@ export function GraphColumn(props: {
           <path
             d={p.d}
             fill="none"
-            stroke-width={p.firstParent ? 2 : 1.4}
-            stroke-opacity={p.firstParent ? 0.9 : 0.7}
-            style={{ stroke: laneColor(p.lane) }}
+            stroke-linecap="round"
+            stroke-width={2}
+            stroke-opacity={p.firstParent ? 0.95 : 0.8}
+            style={{ stroke: laneColor(p.colorIndex) }}
           />
         )}
       </For>
@@ -35,8 +36,8 @@ export function GraphColumn(props: {
             r={d.node === props.selected ? 6 : 4.5}
             stroke-width={2}
             style={{
-              stroke: laneColor(d.lane),
-              fill: d.merge ? "var(--bg)" : laneColor(d.lane),
+              stroke: laneColor(d.colorIndex),
+              fill: d.merge ? "var(--bg)" : laneColor(d.colorIndex),
             }}
           />
         )}

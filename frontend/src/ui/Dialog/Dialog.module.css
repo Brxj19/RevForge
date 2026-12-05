@@ -3,6 +3,8 @@
   inset: 0;
   background: var(--scrim);
   z-index: 90;
+}
+.scrim[data-expanded] {
   animation: fade var(--t-fast) ease-out;
 }
 .positioner {
@@ -27,6 +29,8 @@
   border-radius: var(--r-dialog);
   box-shadow: var(--shadow-dialog);
   outline: none;
+}
+.dialog[data-expanded] {
   animation: rise var(--t-base) var(--ease-out);
 }
 .dialog[data-wide] {

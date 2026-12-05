@@ -32,6 +32,12 @@ from app.repositories.repositories import (
     get_repository_by_slug,
     list_permissions_for_repository,
 )
+from app.schemas.repositories import (
+    REPO_DESCRIPTION_MAX_LENGTH,
+    REPO_DISPLAY_NAME_MAX_LENGTH,
+    REPO_SLUG_MAX_LENGTH,
+    REPO_SLUG_MIN_LENGTH,
+)
 from app.services.audit import record_audit_event
 from app.services.authorization import (
     RepositoryAccess,
@@ -113,10 +119,29 @@ async def create_repository(
 ) -> Repository:
     if not organization_can_manage(actor_membership):
         raise ForbiddenError("You do not have permission to create repositories.")
+    if organization.is_personal and visibility == RepositoryVisibility.INTERNAL:
+        raise ValidationFailure("Personal workspaces only support private and public repositories.")
 
     try:
         normalized_slug = validate_slug(slug)
+        if not (REPO_SLUG_MIN_LENGTH <= len(normalized_slug) <= REPO_SLUG_MAX_LENGTH):
+            raise ValueError(
+                f"Repository slug must be between {REPO_SLUG_MIN_LENGTH} and "
+                f"{REPO_SLUG_MAX_LENGTH} characters."
+            )
         normalized_name = validate_display_name(display_name)
+        if len(normalized_name) > REPO_DISPLAY_NAME_MAX_LENGTH:
+            raise ValueError(
+                f"Display name must be {REPO_DISPLAY_NAME_MAX_LENGTH} characters or fewer."
+            )
+        normalized_description = normalize_optional_text(description)
+        if (
+            normalized_description is not None
+            and len(normalized_description) > REPO_DESCRIPTION_MAX_LENGTH
+        ):
+            raise ValueError(
+                f"Description must be {REPO_DESCRIPTION_MAX_LENGTH} characters or fewer."
+            )
     except ValueError as exc:
         raise ValidationFailure(str(exc)) from exc
 
@@ -130,7 +155,7 @@ async def create_repository(
         organization_id=organization.id,
         slug=normalized_slug,
         display_name=normalized_name,
-        description=normalize_optional_text(description),
+        description=normalized_description,
         visibility=visibility,
         created_by_user_id=actor.id,
     )
@@ -279,6 +304,11 @@ async def update_repository(
     if slug is not None:
         try:
             normalized_slug = validate_slug(slug)
+            if not (REPO_SLUG_MIN_LENGTH <= len(normalized_slug) <= REPO_SLUG_MAX_LENGTH):
+                raise ValueError(
+                    f"Repository slug must be between {REPO_SLUG_MIN_LENGTH} and "
+                    f"{REPO_SLUG_MAX_LENGTH} characters."
+                )
         except ValueError as exc:
             raise ValidationFailure(str(exc)) from exc
         if normalized_slug != repository.slug:
@@ -294,12 +324,29 @@ async def update_repository(
 
     if display_name is not None:
         try:
-            repository.display_name = validate_display_name(display_name)
+            normalized_name = validate_display_name(display_name)
+            if len(normalized_name) > REPO_DISPLAY_NAME_MAX_LENGTH:
+                raise ValueError(
+                    f"Display name must be {REPO_DISPLAY_NAME_MAX_LENGTH} characters or fewer."
+                )
+            repository.display_name = normalized_name
         except ValueError as exc:
             raise ValidationFailure(str(exc)) from exc
     if description is not None:
-        repository.description = normalize_optional_text(description)
+        normalized_description = normalize_optional_text(description)
+        if (
+            normalized_description is not None
+            and len(normalized_description) > REPO_DESCRIPTION_MAX_LENGTH
+        ):
+            raise ValidationFailure(
+                f"Description must be {REPO_DESCRIPTION_MAX_LENGTH} characters or fewer."
+            )
+        repository.description = normalized_description
     if visibility is not None:
+        if organization.is_personal and visibility == RepositoryVisibility.INTERNAL:
+            raise ValidationFailure(
+                "Personal workspaces only support private and public repositories."
+            )
         repository.visibility = visibility
 
     if archived is True and repository.archived_at is None:

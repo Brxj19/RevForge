@@ -109,16 +109,23 @@ export default function ProfilePage() {
                       <div class={styles.sectionLabel}>Organizations</div>
                       <div class={styles.orgRow}>
                         <For each={user().organizations ?? []}>
-                          {(org) => (
-                            <A
-                              href={`/org/${encodeURIComponent(org.slug)}`}
-                              class={styles.orgDot}
-                              title={org.display_name}
-                              aria-label={org.display_name}
-                            >
-                              {org.display_name[0]?.toUpperCase()}
-                            </A>
-                          )}
+                          {(rawOrg) => {
+                            const org =
+                              typeof rawOrg === "string"
+                                ? { slug: rawOrg, display_name: rawOrg }
+                                : rawOrg;
+                            const label = org.display_name || org.slug || "?";
+                            return (
+                              <A
+                                href={`/org/${encodeURIComponent(org.slug)}`}
+                                class={styles.orgDot}
+                                title={label}
+                                aria-label={label}
+                              >
+                                {label[0]?.toUpperCase()}
+                              </A>
+                            );
+                          }}
                         </For>
                       </div>
                     </div>
@@ -153,7 +160,7 @@ export default function ProfilePage() {
                           >
                             <div class={styles.resBody}>
                               <span class={styles.resTitle}>
-                                {r.org_slug} / {r.repo_slug}
+                                {r.org_slug} / {r.display_name || r.repo_slug}
                               </span>
                               <Show when={r.description}>
                                 <p class={styles.resDesc}>{r.description}</p>
@@ -162,7 +169,6 @@ export default function ProfilePage() {
                             <Show when={r.activity?.length}>
                               <Sparkline
                                 values={r.activity}
-                                color={r.language_color ?? "var(--accent)"}
                                 width={72}
                                 height={22}
                               />

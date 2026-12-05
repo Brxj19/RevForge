@@ -23,32 +23,26 @@ export interface HistoryRowProps {
 
 /**
  * One 56px history row (DESIGN.md §7.5): message, head/tag/bookmark refs in true case (U1), hash,
- * merge pill, author, age, stats and file count, copy hash. The row is the hover card trigger.
+ * merge pill, author, age, stats and file count, copy hash. The hover card is anchored to the
+ * commit hash rather than the entire row so scanning messages doesn't trigger accidental popovers.
  */
 export function HistoryRow(props: HistoryRowProps) {
   const c = () => props.changeset;
   const stat = () => rowStat(c());
   const files = () => c().files_changed_count_when_available;
   return (
-    <CommitHoverCard
-      org={props.org}
-      repo={props.repo}
-      base={props.base}
-      node={c().node}
-      summary={c()}
-      trigger="div"
-      triggerProps={{
-        role: "option",
-        class: styles.row,
-        "aria-selected": props.selected,
-        "data-node": c().node,
-        tabIndex: props.tabbable ? 0 : -1,
-        ref: props.ref,
-        onClick: (e: MouseEvent) => {
-          // The copy button inside the row handles its own click.
-          if ((e.target as Element).closest("button")) return;
-          props.onActivate(c().node);
-        },
+    <div
+      role="option"
+      class={styles.row}
+      aria-selected={props.selected}
+      aria-expanded={props.selected}
+      data-node={c().node}
+      tabIndex={props.tabbable ? 0 : -1}
+      ref={props.ref}
+      onClick={(e: MouseEvent) => {
+        // The copy button inside the row handles its own click.
+        if ((e.target as Element).closest("button")) return;
+        props.onActivate(c().node);
       }}
     >
       <span class={styles.gutter} aria-hidden="true" />
@@ -68,7 +62,25 @@ export function HistoryRow(props: HistoryRowProps) {
           </span>
         </div>
         <div class={styles.meta}>
-          <Hash node={c().node} />
+          <CommitHoverCard
+            org={props.org}
+            repo={props.repo}
+            base={props.base}
+            node={c().node}
+            summary={c()}
+            followPointer={false}
+            placement="right-start"
+            showFiles={false}
+            trigger="span"
+            triggerProps={{
+              class: styles.hashTrigger,
+              tabIndex: props.tabbable ? 0 : -1,
+              "aria-label": `Preview changeset ${c().short_node}`,
+              "data-testid": "commit-hover-trigger",
+            }}
+          >
+            <Hash node={c().node} />
+          </CommitHoverCard>
           <Show when={isMerge(c())}>
             <Pill class={styles.mergePill}>merge</Pill>
           </Show>
@@ -112,6 +124,6 @@ export function HistoryRow(props: HistoryRowProps) {
         </Show>
         <CopyButton text={c().node} label="Copy hash" size="xs" />
       </div>
-    </CommitHoverCard>
+    </div>
   );
 }

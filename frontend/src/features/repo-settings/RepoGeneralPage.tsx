@@ -4,10 +4,19 @@ import {
   createSignal,
   For,
   on,
+  Show,
   type Component,
 } from "solid-js";
 import { createRefsQuery, useRepo } from "~/features/repo";
 import { loaded } from "~/lib/query";
+import {
+  charCountState,
+  REPO_DESCRIPTION_MAX,
+  REPO_DISPLAY_NAME_MAX,
+  REPO_SLUG_MAX,
+  REPO_SLUG_MIN,
+  REPO_SLUG_RE,
+} from "~/lib/repo-limits";
 import { Button } from "~/ui/Button";
 import { Card, CardHeader } from "~/ui/Card";
 import { Field, Input, InputGroup, Textarea } from "~/ui/Field";
@@ -60,6 +69,7 @@ const RepoGeneralPage: Component = () => {
   const [description, setDescription] = createSignal("");
   const [defaultBranch, setDefaultBranch] = createSignal("default");
   const [visibility, setVisibility] = createSignal<Visibility>("private");
+  const [synced, setSynced] = createSignal(false);
 
   const branchOptions = createMemo<SelectOption[]>(() => {
     const branches = loaded(refsQuery)?.branches ?? [];
@@ -79,10 +89,45 @@ const RepoGeneralPage: Component = () => {
           setSlug(data.slug);
           setDescription(data.description ?? "");
           setVisibility(data.visibility);
+          setSynced(true);
         }
       },
     ),
   );
+
+  const displayNameError = createMemo(() => {
+    if (!synced()) return undefined;
+    const trimmed = displayName().trim();
+    if (!trimmed) return "Display name is required";
+    if (trimmed.length > REPO_DISPLAY_NAME_MAX) {
+      return `Display name must be ${REPO_DISPLAY_NAME_MAX} characters or fewer`;
+    }
+    return undefined;
+  });
+
+  const slugError = createMemo(() => {
+    if (!synced()) return undefined;
+    const normalized = slug().trim().toLowerCase();
+    if (
+      normalized.length < REPO_SLUG_MIN ||
+      normalized.length > REPO_SLUG_MAX ||
+      !REPO_SLUG_RE.test(normalized)
+    ) {
+      return `Use ${REPO_SLUG_MIN} to ${REPO_SLUG_MAX} lowercase letters, numbers or single hyphens`;
+    }
+    return undefined;
+  });
+
+  const descriptionError = createMemo(() => {
+    if (!synced()) return undefined;
+    if (description().trim().length > REPO_DESCRIPTION_MAX) {
+      return `Description must be ${REPO_DESCRIPTION_MAX} characters or fewer`;
+    }
+    return undefined;
+  });
+
+  const hasValidationErrors = () =>
+    Boolean(displayNameError() || slugError() || descriptionError());
 
   const isDirty = () => {
     const data = ctx.detail();
@@ -106,16 +151,23 @@ const RepoGeneralPage: Component = () => {
   };
 
   const handleSave = () => {
+    if (hasValidationErrors()) return;
     const data = ctx.detail();
     const payload: Record<string, string | undefined> = {};
     if (displayName() !== data.display_name)
-      payload.display_name = displayName();
-    if (slug() !== data.slug) payload.slug = slug();
+      payload.display_name = displayName().trim();
+    if (slug() !== data.slug) payload.slug = slug().trim().toLowerCase();
     if (description() !== (data.description ?? ""))
-      payload.description = description();
+      payload.description = description().trim();
     if (visibility() !== data.visibility) payload.visibility = visibility();
     updateRepo.mutate(payload);
   };
+
+  const visibleVisibilityOptions = createMemo(() =>
+    ctx.detail().organization_is_personal
+      ? VISIBILITY_OPTIONS.filter((opt) => opt.value !== "internal")
+      : VISIBILITY_OPTIONS,
+  );
 
   return (
     <Card>
@@ -123,30 +175,64 @@ const RepoGeneralPage: Component = () => {
         <h2 class="h2">Repository details</h2>
       </CardHeader>
       <div class={styles.form}>
-        <Field label="Display name">
+        <Field label="Display name" error={displayNameError()}>
           <Input
             value={displayName()}
+            maxLength={REPO_DISPLAY_NAME_MAX}
             onInput={(e) => setDisplayName(e.currentTarget.value)}
           />
+          <div class={styles.charCountRow}>
+            <span
+              class={styles.charCount}
+              data-state={charCountState(
+                displayName().length,
+                REPO_DISPLAY_NAME_MAX,
+              )}
+            >
+              {displayName().length}/{REPO_DISPLAY_NAME_MAX}
+            </span>
+          </div>
         </Field>
         <Field
           label="Slug"
           hint="Changing the slug changes clone URLs. Old URLs redirect for 30 days."
+          error={slugError()}
         >
           <InputGroup
             prefix={
               <span class="subtle">{ctx.detail().organization_slug}/</span>
             }
             value={slug()}
+            maxLength={REPO_SLUG_MAX}
             onInput={(e) => setSlug(e.currentTarget.value)}
           />
+          <div class={styles.charCountRow}>
+            <span
+              class={styles.charCount}
+              data-state={charCountState(slug().length, REPO_SLUG_MAX)}
+            >
+              {slug().length}/{REPO_SLUG_MAX}
+            </span>
+          </div>
         </Field>
-        <Field label="Description">
+        <Field label="Description" error={descriptionError()}>
           <Textarea
             rows={3}
             value={description()}
+            maxLength={REPO_DESCRIPTION_MAX}
             onInput={(e) => setDescription(e.currentTarget.value)}
           />
+          <div class={styles.charCountRow}>
+            <span
+              class={styles.charCount}
+              data-state={charCountState(
+                description().length,
+                REPO_DESCRIPTION_MAX,
+              )}
+            >
+              {description().length}/{REPO_DESCRIPTION_MAX}
+            </span>
+          </div>
         </Field>
         <Field label="Default branch" kind="group">
           <div class={styles.branchSelectWrap}>
@@ -161,7 +247,7 @@ const RepoGeneralPage: Component = () => {
           </div>
         </Field>
         <Field label="Visibility" kind="group">
-          <For each={VISIBILITY_OPTIONS}>
+          <For each={visibleVisibilityOptions()}>
             {(opt) => {
               const isActive = () => visibility() === opt.value;
               return (
@@ -200,13 +286,15 @@ const RepoGeneralPage: Component = () => {
               );
             }}
           </For>
-          <span class={`hint ${styles.visHint}`}>
-            <Icon name="info" size={12} />
-            <span>
-              Making a repository public needs an organization owner or admin.
-              Repository admins can switch between internal and private.
+          <Show when={!ctx.detail().organization_is_personal}>
+            <span class={`hint ${styles.visHint}`}>
+              <Icon name="info" size={12} />
+              <span>
+                Making a repository public needs an organization owner or admin.
+                Repository admins can switch between internal and private.
+              </span>
             </span>
-          </span>
+          </Show>
         </Field>
       </div>
       <div class={styles.formFoot}>
@@ -215,7 +303,7 @@ const RepoGeneralPage: Component = () => {
         </Button>
         <Button
           variant="primary"
-          disabled={!isDirty()}
+          disabled={!isDirty() || hasValidationErrors()}
           loading={updateRepo.isPending}
           onClick={handleSave}
         >

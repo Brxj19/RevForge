@@ -23,22 +23,27 @@ body {
   outline-offset: 2px;
   border-radius: 3px;
 }
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #2a2a2a transparent;
-}
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #262626;
-  border-radius: 10px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
+  background: var(--border);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--border-3);
+  background: var(--border-3);
+}
+/* Keep Firefox slim without disabling ::-webkit-scrollbar in Chromium 121+. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
 }
 code,
 .mono {

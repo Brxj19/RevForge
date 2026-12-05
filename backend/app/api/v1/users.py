@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.core.reserved_slugs import is_reserved_slug
 from app.core.security import SLUG_RE
+from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.contributions import (
     ContributionActivityResponse,
@@ -58,6 +59,11 @@ async def check_user_handle(
         return SlugCheckResponse(available=False, reason="reserved")
     existing = await session.scalar(select(User.id).where(User.handle == normalized))
     if existing is not None:
+        return SlugCheckResponse(available=False, reason="taken")
+    existing_org = await session.scalar(
+        select(Organization.id).where(Organization.slug == normalized)
+    )
+    if existing_org is not None:
         return SlugCheckResponse(available=False, reason="taken")
     return SlugCheckResponse(available=True)
 

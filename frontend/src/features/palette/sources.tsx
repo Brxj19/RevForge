@@ -30,7 +30,7 @@ export function repoItems(
     ...repos.map((r) => ({
       id: `p:${r.organization_slug}/${r.slug}`,
       group: "Projects",
-      label: r.slug,
+      label: r.display_name || r.slug,
       alt: `${r.organization_slug}/${r.slug}`,
       detail: r.description
         ? `${r.organization_slug} · ${r.description}`

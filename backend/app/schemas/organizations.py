@@ -27,6 +27,7 @@ class OrganizationSummary(BaseModel):
     slug: str
     display_name: str
     description: str | None
+    is_personal: bool = False
     created_at: datetime
     updated_at: datetime
     viewer_role: OrganizationRole

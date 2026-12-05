@@ -65,6 +65,14 @@ export function Sidebar(props: { open: boolean }) {
       (r) => r.organization_slug === current.slug() && !r.archived_at,
     ).length;
 
+  const repoDisplayNames = createMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of repos.data ?? []) {
+      map.set(`${r.organization_slug}/${r.slug}`, r.display_name || r.slug);
+    }
+    return map;
+  });
+
   const pinMenu = () => [
     {
       label: "Your repositories",
@@ -73,7 +81,7 @@ export function Sidebar(props: { open: boolean }) {
         .filter((r) => r.viewer_role)
         .map((r) => ({
           id: `${r.organization_slug}/${r.slug}`,
-          label: r.slug,
+          label: r.display_name || r.slug,
           hint:
             r.visibility === "public"
               ? r.organization_slug
@@ -172,7 +180,9 @@ export function Sidebar(props: { open: boolean }) {
                       style={{ background: stableColor(`${p.org}/${p.repo}`) }}
                       aria-hidden="true"
                     />
-                    <span>{p.repo}</span>
+                    <span>
+                      {repoDisplayNames().get(`${p.org}/${p.repo}`) ?? p.repo}
+                    </span>
                   </a>
                   <button
                     type="button"

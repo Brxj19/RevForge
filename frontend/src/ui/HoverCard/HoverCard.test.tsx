@@ -50,14 +50,14 @@ describe("HoverCard", () => {
     fireEvent.pointerEnter(screen.getByText("1c7450e15fcb"), {
       pointerType: "mouse",
     });
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(700);
     expect(screen.queryByText(/Merge feature/)).toBeNull();
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(250);
     vi.useRealTimers();
     expect(await screen.findByText(/Merge feature/)).toBeInTheDocument();
   });
 
-  it("uses 450ms normally and 90ms while switching between triggers", () => {
+  it("uses 850ms normally and 300ms while switching between triggers", () => {
     // A card closed moments ago (the previous test) still counts as switching.
     expect(hoverCardOpenDelay(Date.now())).toBe(HOVER_SWITCH_DELAY);
     expect(hoverCardOpenDelay(Date.now() + 1000)).toBe(HOVER_OPEN_DELAY);
@@ -67,14 +67,16 @@ describe("HoverCard", () => {
     render(() => <Two />);
     fireEvent.pointerEnter(screen.getByText("first"), { pointerType: "mouse" });
     expect(
-      await screen.findByRole("group", { name: "Card A" }),
+      await screen.findByRole("group", { name: "Card A" }, { timeout: 2000 }),
     ).toHaveTextContent("Alpha");
     expect(isHoverCardOpen()).toBe(true);
     expect(hoverCardOpenDelay()).toBe(HOVER_SWITCH_DELAY);
     fireEvent.pointerEnter(screen.getByText("second"), {
       pointerType: "mouse",
     });
-    expect(await screen.findByRole("group", { name: "Card B" })).toBeVisible();
+    expect(
+      await screen.findByRole("group", { name: "Card B" }, { timeout: 2000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("group", { name: "Card A" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>

@@ -270,7 +270,9 @@ class HgHttpGatewayApplication:
             )
             baseui.setconfig(b"revforge", b"source_ip", remote_addr.encode(), b"revforge")
             baseui.setconfig(b"revforge", b"request_id", request_id.encode(), b"revforge")
-            event_spool_dir = os.environ.get("REVFORGE_EVENT_SPOOL_DIR", "")
+            event_spool_dir = (
+                os.environ.get("REVFORGE_EVENT_SPOOL_DIR") or self._settings.event_spool_dir
+            )
             if event_spool_dir:
                 baseui.setconfig(
                     b"revforge", b"event_spool_dir", event_spool_dir.encode(), b"revforge"

@@ -32,6 +32,7 @@ from app.core.security import hash_password, utc_now
 from app.db.session import SessionLocal, engine
 from app.models.user import User
 from app.models.user_password_credential import UserPasswordCredential
+from app.services.organization_service import ensure_personal_organization
 
 ADMIN_EMAIL = "admin@revforge.dev"
 ADMIN_DISPLAY_NAME = "RevForge Admin"
@@ -47,6 +48,7 @@ async def seed_platform_admin(session: AsyncSession) -> None:
             existing.is_platform_admin = True
             await session.commit()
             print("    → Promoted to platform admin")
+        await ensure_personal_organization(session, user=existing, request_id=None, commit=True)
         return
 
     now = utc_now()
@@ -66,6 +68,7 @@ async def seed_platform_admin(session: AsyncSession) -> None:
         password_hash=hash_password(ADMIN_PASSWORD),
     )
     session.add(credential)
+    await ensure_personal_organization(session, user=user, request_id=None, commit=False)
     await session.commit()
 
     print(f"  ✓ Created platform admin: {ADMIN_EMAIL} / @{ADMIN_HANDLE}")

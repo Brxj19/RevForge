@@ -208,4 +208,29 @@ describe("assignStableBranchLanes", () => {
       "merge",
     );
   });
+
+  test("reuses lane 1 for sequential non-overlapping branches while keeping distinct colors", () => {
+    const result = assignStableBranchLanes([
+      makeChangeset("p2", "feat/partial-refunds", ["p1"]),
+      makeChangeset("p1", "feat/partial-refunds", ["d4"]),
+      makeChangeset("d4", "default", ["m2"]),
+      makeChangeset("m2", "default", ["d3", "w1"]),
+      makeChangeset("d3", "default", ["m1"]),
+      makeChangeset("w1", "feat/webhook-signing", ["m1"]),
+      makeChangeset("m1", "default", ["d2", "i2"]),
+      makeChangeset("d2", "default", ["d1"]),
+      makeChangeset("i2", "feat/idempotency-keys", ["i1"]),
+      makeChangeset("i1", "feat/idempotency-keys", ["d1"]),
+      makeChangeset("d1", "default", []),
+    ]);
+
+    expect(result.laneCount).toBe(2);
+    expect(result.laneByBranch.get("default")).toBe(0);
+    expect(result.laneByBranch.get("feat/idempotency-keys")).toBe(1);
+    expect(result.laneByBranch.get("feat/webhook-signing")).toBe(1);
+    expect(result.laneByBranch.get("feat/partial-refunds")).toBe(1);
+    expect(result.colorIndexByNode.get("i1")).toBe(1);
+    expect(result.colorIndexByNode.get("w1")).toBe(2);
+    expect(result.colorIndexByNode.get("p1")).toBe(3);
+  });
 });

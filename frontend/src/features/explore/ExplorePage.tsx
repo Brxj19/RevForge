@@ -333,7 +333,10 @@ function RepoResult(props: { repo: RepoSearchHit; query: string }) {
         <div class={styles.resTitle}>
           <span class={styles.resName}>
             <Highlight text={props.repo.org_slug} query={props.query} /> /{" "}
-            <Highlight text={props.repo.repo_slug} query={props.query} />
+            <Highlight
+              text={props.repo.display_name || props.repo.repo_slug}
+              query={props.query}
+            />
           </span>
           <Show when={props.repo.visibility !== "public"}>
             <Pill>
@@ -379,7 +382,6 @@ function RepoResult(props: { repo: RepoSearchHit; query: string }) {
       <span class={styles.hideM}>
         <Sparkline
           values={props.repo.activity.length ? props.repo.activity : [0, 0]}
-          color={accentColor()}
           width={80}
           height={26}
         />

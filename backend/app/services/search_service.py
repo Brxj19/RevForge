@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import ensure_utc
 from app.domain.enums import RepositoryVisibility
 from app.models.organization import Organization
 from app.models.organization_member import OrganizationMember
 from app.models.repository import Repository
+from app.models.repository_event import RepositoryEvent
 from app.models.repository_permission import RepositoryPermission
 from app.models.user import User
 from app.schemas.search import (
@@ -21,6 +24,68 @@ from app.schemas.search import (
     RepoSearchResponse,
     SearchFacets,
 )
+from app.services.contribution_activity import push_changeset_count
+
+ACTIVITY_WEEKS = 12
+
+
+async def load_repository_activity(
+    session: AsyncSession,
+    *,
+    repo_ids: list[UUID],
+) -> tuple[dict[UUID, list[int]], dict[UUID, datetime]]:
+    """Compute 12-week push changeset buckets and latest push timestamps per repo."""
+    if not repo_ids:
+        return {}, {}
+
+    today = datetime.now(UTC).date()
+    window_start_date = today - timedelta(days=ACTIVITY_WEEKS * 7 - 1)
+    window_start = datetime.combine(window_start_date, time.min, tzinfo=UTC)
+
+    buckets: dict[UUID, list[int]] = {repo_id: [0] * ACTIVITY_WEEKS for repo_id in repo_ids}
+    latest_push: dict[UUID, datetime] = {}
+
+    events_result = await session.execute(
+        select(
+            RepositoryEvent.repository_id,
+            RepositoryEvent.occurred_at,
+            RepositoryEvent.payload_json,
+        ).where(
+            RepositoryEvent.repository_id.in_(repo_ids),
+            RepositoryEvent.event_type == "repository.push.accepted",
+            RepositoryEvent.occurred_at >= window_start,
+        )
+    )
+    for repo_id, occurred_at, payload_json in events_result.all():
+        event_ts = ensure_utc(occurred_at)
+        prev = latest_push.get(repo_id)
+        if prev is None or event_ts > prev:
+            latest_push[repo_id] = event_ts
+
+        days_ago = (today - event_ts.date()).days
+        if 0 <= days_ago < ACTIVITY_WEEKS * 7:
+            bucket_index = ACTIVITY_WEEKS - 1 - (days_ago // 7)
+            buckets[repo_id][bucket_index] += push_changeset_count(payload_json)
+
+    # Also check latest push timestamp for repos with no pushes in the last 12 weeks.
+    missing_latest_ids = [rid for rid in repo_ids if rid not in latest_push]
+    if missing_latest_ids:
+        latest_result = await session.execute(
+            select(
+                RepositoryEvent.repository_id,
+                func.max(RepositoryEvent.occurred_at),
+            )
+            .where(
+                RepositoryEvent.repository_id.in_(missing_latest_ids),
+                RepositoryEvent.event_type == "repository.push.accepted",
+            )
+            .group_by(RepositoryEvent.repository_id)
+        )
+        for repo_id, max_occurred_at in latest_result.all():
+            if max_occurred_at is not None:
+                latest_push[repo_id] = ensure_utc(max_occurred_at)
+
+    return buckets, latest_push
 
 
 async def search_repositories(
@@ -108,14 +173,30 @@ async def search_repositories(
         except ValueError:
             pass
 
-    # Sorting.
-    if sort == "updated":
-        query = query.order_by(Repository.updated_at.desc())
+    # Sorting — for update-time sort, incorporate latest push timestamp so the
+    # SQL LIMIT selects the truly-most-recent repos across pages.
+    _effective_updated = None
+    if sort in (None, "updated"):
+        latest_push_subq = (
+            select(
+                RepositoryEvent.repository_id,
+                func.max(RepositoryEvent.occurred_at).label("latest_push_at"),
+            )
+            .where(RepositoryEvent.event_type == "repository.push.accepted")
+            .group_by(RepositoryEvent.repository_id)
+        ).subquery()
+        query = query.outerjoin(latest_push_subq, Repository.id == latest_push_subq.c.repository_id)
+        _effective_updated = case(
+            (latest_push_subq.c.latest_push_at.is_(None), Repository.updated_at),
+            (
+                latest_push_subq.c.latest_push_at > Repository.updated_at,
+                latest_push_subq.c.latest_push_at,
+            ),
+            else_=Repository.updated_at,
+        )
+        query = query.order_by(_effective_updated.desc())
     elif sort == "name":
         query = query.order_by(Repository.display_name.asc())
-    else:
-        # Default: recently updated.
-        query = query.order_by(Repository.updated_at.desc())
 
     # Cursor pagination.
     if cursor:
@@ -123,7 +204,21 @@ async def search_repositories(
             cursor_id = UUID(cursor)
             ref_repo = await session.get(Repository, cursor_id)
             if ref_repo is not None:
-                query = query.where(Repository.updated_at < ref_repo.updated_at)
+                if _effective_updated is not None:
+                    cursor_push_ts = await session.scalar(
+                        select(func.max(RepositoryEvent.occurred_at)).where(
+                            RepositoryEvent.repository_id == cursor_id,
+                            RepositoryEvent.event_type == "repository.push.accepted",
+                        )
+                    )
+                    ref_ts = ensure_utc(ref_repo.updated_at)
+                    if cursor_push_ts is not None:
+                        push_ts = ensure_utc(cursor_push_ts)
+                        if push_ts > ref_ts:
+                            ref_ts = push_ts
+                    query = query.where(_effective_updated < ref_ts)
+                else:
+                    query = query.where(Repository.updated_at < ref_repo.updated_at)
         except ValueError:
             pass
 
@@ -136,14 +231,27 @@ async def search_repositories(
         repos = repos[:limit]
         next_cursor = str(repos[-1].id)
 
-    # Build items - need organization data.
+    # Build items - need organization data and push activity.
     org_ids = {r.organization_id for r in repos}
-    orgs_result = await session.execute(select(Organization).where(Organization.id.in_(org_ids)))
-    orgs_by_id = {o.id: o for o in orgs_result.scalars()}
+    orgs_by_id: dict[UUID, Organization] = {}
+    if org_ids:
+        orgs_result = await session.execute(
+            select(Organization).where(Organization.id.in_(org_ids))
+        )
+        orgs_by_id = {o.id: o for o in orgs_result.scalars()}
+
+    repo_ids = [r.id for r in repos]
+    activity_by_repo, latest_push_by_repo = await load_repository_activity(
+        session, repo_ids=repo_ids
+    )
 
     items: list[RepoSearchHit] = []
     for repo in repos:
         org_obj = orgs_by_id.get(repo.organization_id)
+        effective_updated_at = ensure_utc(repo.updated_at)
+        latest_push = latest_push_by_repo.get(repo.id)
+        if latest_push is not None and latest_push > effective_updated_at:
+            effective_updated_at = latest_push
         items.append(
             RepoSearchHit(
                 org_slug=org_obj.slug if org_obj else "unknown",
@@ -151,7 +259,8 @@ async def search_repositories(
                 display_name=repo.display_name,
                 description=repo.description,
                 visibility=repo.visibility.value,
-                updated_at=repo.updated_at,
+                updated_at=effective_updated_at,
+                activity=activity_by_repo.get(repo.id, [0] * ACTIVITY_WEEKS),
             )
         )
 
@@ -216,9 +325,9 @@ async def search_organizations(
     actor: User | None,
     q: str | None = None,
 ) -> OrgSearchResponse:
-    """Search organizations. Signed-in users see all orgs; anonymous see orgs with public repos."""
+    """Search team organizations (all for signed-in users; public-repo orgs for anonymous)."""
 
-    query = select(Organization)
+    query = select(Organization).where(Organization.is_personal.is_(False))
 
     if q:
         pattern = f"%{q}%"

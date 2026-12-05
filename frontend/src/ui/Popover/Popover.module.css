@@ -10,7 +10,12 @@
   border-radius: var(--r-card);
   box-shadow: var(--shadow-menu);
   outline: none;
+  overflow: hidden;
   transform-origin: var(--kb-popover-content-transform-origin);
+}
+/* Scoped to [data-expanded] so Kobalte's solid-presence doesn't mistake the open animation
+   for an exit animation and stall in "hiding" when the popover closes. */
+.pop[data-expanded] {
   animation: popIn var(--t-fast) var(--ease-out);
 }
 @keyframes popIn {
@@ -33,10 +38,13 @@
 }
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .body[data-flush] {
   padding: 0;

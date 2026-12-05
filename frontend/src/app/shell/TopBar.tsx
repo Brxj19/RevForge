@@ -37,40 +37,48 @@ export function TopBar(props: TopBarProps) {
   const navigate = useNavigate();
   const current = useCurrentOrg();
 
-  const orgGroups = (): MenuGroupDef[] => [
-    {
-      label: "Organizations",
-      items: (current.orgs.data ?? []).map((o) => ({
-        id: o.slug,
-        label: o.display_name,
-        hint: o.slug,
-        lead: <span class={styles.orgDot}>{initial(o.display_name)}</span>,
-        checked: o.slug === current.slug(),
-        onSelect: () => navigate(`/org/${encodeURIComponent(o.slug)}`),
-      })),
-    },
-    {
-      items: [
-        ...(current.slug()
-          ? [
-              {
-                label: "Organization settings",
-                icon: "gear" as const,
-                onSelect: () =>
-                  navigate(
-                    `/org/${encodeURIComponent(current.slug() ?? "")}/general`,
-                  ),
-              },
-            ]
-          : []),
-        {
-          label: "New organization",
-          icon: "plus",
-          onSelect: () => navigate("/orgs/new"),
-        },
-      ],
-    },
-  ];
+  const orgGroups = (): MenuGroupDef[] => {
+    const all = current.orgs.data ?? [];
+    const team = all.filter((o) => !o.is_personal);
+    const personal = all.filter((o) => o.is_personal);
+    const toItem = (o: (typeof all)[number]) => ({
+      id: o.slug,
+      label: o.display_name,
+      hint: o.slug,
+      lead: <span class={styles.orgDot}>{initial(o.display_name)}</span>,
+      checked: o.slug === current.slug(),
+      onSelect: () => navigate(`/org/${encodeURIComponent(o.slug)}`),
+    });
+    return [
+      ...(team.length > 0
+        ? [{ label: "Organizations", items: team.map(toItem) }]
+        : []),
+      ...(personal.length > 0
+        ? [{ label: "Personal", items: personal.map(toItem) }]
+        : []),
+      {
+        items: [
+          ...(current.slug()
+            ? [
+                {
+                  label: "Organization settings",
+                  icon: "gear" as const,
+                  onSelect: () =>
+                    navigate(
+                      `/org/${encodeURIComponent(current.slug() ?? "")}/general`,
+                    ),
+                },
+              ]
+            : []),
+          {
+            label: "New organization",
+            icon: "plus",
+            onSelect: () => navigate("/orgs/new"),
+          },
+        ],
+      },
+    ];
+  };
 
   const newGroups = (): MenuGroupDef[] => [
     {
@@ -88,7 +96,9 @@ export function TopBar(props: TopBarProps) {
           icon: "org",
           onSelect: () => navigate("/orgs/new"),
         },
-        ...(current.slug() && current.org()?.viewer_role === "owner"
+        ...(current.slug() &&
+        current.org()?.viewer_role === "owner" &&
+        !current.org()?.is_personal
           ? [
               {
                 label: "Invite member",

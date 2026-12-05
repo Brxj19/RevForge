@@ -90,7 +90,7 @@ export function RepoHeader(props: { refCount?: number; prOpenCount?: number }) {
           <h1 class={styles.title}>
             <span class={styles.crumb}>
               <a href={orgHref()}>{d().organization_slug}</a> /{" "}
-              <b>{d().slug}</b>
+              <b>{d().display_name || d().slug}</b>
             </span>
             <Pill>
               <Icon name={visibility().icon} size={11} />

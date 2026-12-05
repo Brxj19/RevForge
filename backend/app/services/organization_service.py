@@ -3,11 +3,13 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.reserved_slugs import is_reserved_slug
 from app.core.security import (
+    SLUG_RE,
     normalize_optional_text,
     validate_display_name,
     validate_slug,
@@ -22,6 +24,7 @@ from app.repositories.organizations import (
     count_owners,
     get_membership,
     get_organization_by_slug,
+    get_personal_organization_for_user,
     list_members_for_organization,
     list_memberships_for_user,
 )
@@ -56,6 +59,112 @@ async def get_organization_for_user(
     return organization, membership
 
 
+def format_personal_org_name(display_name: str) -> str:
+    cleaned = display_name.strip() or "User"
+    suffix = "'s Org"
+    return f"{cleaned[: 120 - len(suffix)]}{suffix}"
+
+
+async def _resolve_personal_org_slug(session: AsyncSession, *, base_handle: str) -> str:
+    normalized = (base_handle or "user").strip().lower()[:39]
+    if (
+        len(normalized) >= 2
+        and SLUG_RE.match(normalized)
+        and not is_reserved_slug(normalized)
+        and await get_organization_by_slug(session, slug=normalized) is None
+        and await session.scalar(select(User.id).where(User.handle == normalized)) is None
+    ):
+        return normalized
+
+    stem = normalized[:28].rstrip("-") or "user"
+    candidate = f"{stem}-personal"
+    counter = 2
+    while (
+        is_reserved_slug(candidate)
+        or await get_organization_by_slug(session, slug=candidate) is not None
+        or await session.scalar(select(User.id).where(User.handle == candidate)) is not None
+    ):
+        suffix = f"-personal-{counter}"
+        candidate = f"{stem[: 39 - len(suffix)].rstrip('-')}{suffix}"
+        counter += 1
+    return candidate
+
+
+async def ensure_personal_organization(
+    session: AsyncSession,
+    *,
+    user: User,
+    request_id: str | None = None,
+    commit: bool = True,
+) -> tuple[Organization, OrganizationMember]:
+    """Idempotently provision a user's default personal workspace."""
+    existing = await get_personal_organization_for_user(session, user_id=user.id)
+    if existing is not None:
+        membership = await get_membership(session, organization_id=existing.id, user_id=user.id)
+        if membership is None:
+            membership = OrganizationMember(
+                organization_id=existing.id,
+                user_id=user.id,
+                role=OrganizationRole.OWNER,
+            )
+            session.add(membership)
+            await session.flush()
+            if commit:
+                await session.commit()
+        return existing, membership
+
+    slug = await _resolve_personal_org_slug(session, base_handle=user.handle)
+    organization = Organization(
+        slug=slug,
+        display_name=format_personal_org_name(user.display_name),
+        description="Personal workspace",
+        is_personal=True,
+        personal_owner_user_id=user.id,
+    )
+    session.add(organization)
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        existing = await get_personal_organization_for_user(session, user_id=user.id)
+        if existing is not None:
+            membership = await get_membership(session, organization_id=existing.id, user_id=user.id)
+            if membership is None:
+                membership = OrganizationMember(
+                    organization_id=existing.id,
+                    user_id=user.id,
+                    role=OrganizationRole.OWNER,
+                )
+                session.add(membership)
+                await session.flush()
+                if commit:
+                    await session.commit()
+            return existing, membership
+        raise
+
+    membership = OrganizationMember(
+        organization_id=organization.id,
+        user_id=user.id,
+        role=OrganizationRole.OWNER,
+    )
+    session.add(membership)
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        event_type="organization.personal_provisioned",
+        actor_user_id=user.id,
+        organization_id=organization.id,
+        request_id=request_id,
+        metadata_json={"organization_slug": organization.slug, "is_personal": True},
+    )
+    if commit:
+        await session.commit()
+        await session.refresh(organization)
+        await session.refresh(membership)
+    return organization, membership
+
+
 async def create_organization(
     session: AsyncSession,
     *,
@@ -75,6 +184,15 @@ async def create_organization(
         raise ValidationFailure("This organization slug is reserved.")
 
     if await get_organization_by_slug(session, slug=normalized_slug) is not None:
+        raise ConflictError("Organization slug is already in use.")
+
+    existing_handle = await session.scalar(
+        select(User.id).where(
+            User.handle == normalized_slug,
+            User.email_verified_at.is_not(None),
+        )
+    )
+    if existing_handle is not None:
         raise ConflictError("Organization slug is already in use.")
 
     organization = Organization(
@@ -203,6 +321,8 @@ async def add_member(
     role: OrganizationRole,
     request_id: str | None,
 ) -> OrganizationMember:
+    if organization.is_personal:
+        raise ForbiddenError("Personal workspaces cannot have additional organization members.")
     if not organization_can_manage(actor_membership):
         raise ForbiddenError("You do not have permission to manage members.")
     if role == OrganizationRole.OWNER and not can_manage_owner_memberships(actor_membership.role):
@@ -256,6 +376,8 @@ async def update_member_role(
     new_role: OrganizationRole,
     request_id: str | None,
 ) -> OrganizationMember:
+    if organization.is_personal:
+        raise ForbiddenError("Personal workspaces cannot have additional organization members.")
     if not organization_can_manage(actor_membership):
         raise ForbiddenError("You do not have permission to manage members.")
 
@@ -318,6 +440,8 @@ async def remove_member(
     member_id: UUID,
     request_id: str | None,
 ) -> None:
+    if organization.is_personal:
+        raise ForbiddenError("The owner of a personal workspace cannot be removed.")
     if not organization_can_manage(actor_membership):
         raise ForbiddenError("You do not have permission to manage members.")
 

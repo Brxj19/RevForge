@@ -35,9 +35,15 @@ const OrgLayout: Component = () => {
   const orgQuery = useOrgDetail(() => params.org);
 
   const isUnknown = () =>
-    params.section !== undefined &&
-    params.section !== "" &&
-    !VALID_SECTIONS.has(params.section);
+    (params.section !== undefined &&
+      params.section !== "" &&
+      !VALID_SECTIONS.has(params.section)) ||
+    (Boolean(orgQuery.data?.is_personal) && section() === "members");
+
+  const visibleNavItems = () =>
+    orgQuery.data?.is_personal
+      ? NAV_ITEMS.filter((item) => item.key !== "members")
+      : NAV_ITEMS;
 
   return (
     <Switch>
@@ -112,21 +118,33 @@ const OrgLayout: Component = () => {
                 <div class={styles.headerText}>
                   <h1 class="h1">{org().display_name}</h1>
                   <p class={styles.subtitle}>
-                    {org().repository_count}{" "}
-                    {org().repository_count === 1
-                      ? "repository"
-                      : "repositories"}
-                    , {org().member_count}{" "}
-                    {org().member_count === 1 ? "member" : "members"}. You are{" "}
-                    {org().viewer_role === "admin" ? "an" : "a"}{" "}
-                    {org().viewer_role}.
+                    <Show
+                      when={!org().is_personal}
+                      fallback={
+                        <>
+                          Personal workspace · {org().repository_count}{" "}
+                          {org().repository_count === 1
+                            ? "repository"
+                            : "repositories"}
+                        </>
+                      }
+                    >
+                      {org().repository_count}{" "}
+                      {org().repository_count === 1
+                        ? "repository"
+                        : "repositories"}
+                      , {org().member_count}{" "}
+                      {org().member_count === 1 ? "member" : "members"}. You are{" "}
+                      {org().viewer_role === "admin" ? "an" : "a"}{" "}
+                      {org().viewer_role}.
+                    </Show>
                   </p>
                 </div>
               </div>
               <Panes columns="200px minmax(0,1fr)">
                 <Pane as="nav" aria-label="Organization sections">
                   <div class={styles.subnav}>
-                    <For each={NAV_ITEMS}>
+                    <For each={visibleNavItems()}>
                       {(item) => (
                         <a
                           href={`/org/${encodeURIComponent(params.org)}/${item.key}`}

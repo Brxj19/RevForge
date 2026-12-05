@@ -20,6 +20,8 @@ const HISTORY = "/sigma/sigma-reckitt/history";
 
 const row = (node: string) =>
   document.querySelector<HTMLElement>(`[role="option"][data-node="${node}"]`);
+const hoverTrigger = (node: string) =>
+  row(node)?.querySelector<HTMLElement>('[data-testid="commit-hover-trigger"]');
 const listbox = () => screen.findByRole("listbox", { name: "Changesets" });
 const search = () => new URLSearchParams(window.location.search);
 
@@ -271,44 +273,39 @@ describe("history selection and keyboard", () => {
     await userEvent.keyboard("k");
     await waitFor(() => expect(search().get("node")).toBe(IMPROV));
     expect(window.history.length).toBe(before);
-    const pane = await screen.findByRole("complementary", {
+    const drawer = await screen.findByRole("region", {
       name: "Changeset details",
     });
-    expect(pane).toHaveTextContent(IMPROV);
+    expect(
+      await within(drawer).findByRole("list", { name: "Changed files" }),
+    ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(search().get("node")).toBeNull());
   });
 
-  it("opens the detail pane with author, branch, parents, files and actions", async () => {
+  it("expands the inline files drawer under the selected row with body, files, parents and actions", async () => {
     renderApp(`${HISTORY}?node=${IMPROV}`);
-    const pane = await screen.findByRole("complementary", {
+    const drawer = await screen.findByRole("region", {
       name: "Changeset details",
     });
-    expect(
-      await within(pane).findByText(
-        "Improvements: add BinaryTree::contains and Graph::has_edge",
-      ),
-    ).toBeInTheDocument();
-    expect(await within(pane).findByText(/Refs: RF-41/)).toBeInTheDocument();
-    expect(
-      within(pane).getByTitle("Branch feature/data-structures-improvements"),
-    );
-    const files = await within(pane).findByRole("list", {
+    expect(await within(drawer).findByText(/Refs: RF-41/)).toBeInTheDocument();
+    const files = await within(drawer).findByRole("list", {
       name: "Changed files",
     });
     expect(within(files).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(files).getByText("graph.cpp")).toBeInTheDocument();
     // Regression: the branch select re-emitting its value on load must not clear ?node.
     expect(search().get("node")).toBe(IMPROV);
     expect(
-      within(pane).getByRole("link", { name: "Open changeset" }),
+      within(drawer).getByRole("link", { name: "Open changeset" }),
     ).toHaveAttribute("href", `/sigma/sigma-reckitt/changesets/${IMPROV}`);
     expect(
-      within(pane).getByRole("link", {
+      within(drawer).getByRole("link", {
         name: "Browse files at this revision",
       }),
     ).toHaveAttribute("href", `/sigma/sigma-reckitt/code?rev=${IMPROV}`);
     await userEvent.click(
-      within(pane).getByRole("button", {
+      within(drawer).getByRole("button", {
         name: `Select parent ${MERGE1.slice(0, 12)}`,
       }),
     );
@@ -319,23 +316,29 @@ describe("history selection and keyboard", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("complementary", { name: "Changeset details" }),
+        screen.queryByRole("region", { name: "Changeset details" }),
       ).toBeNull(),
     );
   });
 
-  it("clicking a row toggles the detail pane and pushes a history entry", async () => {
+  it("clicking a row toggles the inline files drawer and pushes a history entry", async () => {
     renderApp(HISTORY);
     await listbox();
     const before = window.history.length;
     await userEvent.click(row(MERGE1)!);
     await waitFor(() => expect(search().get("node")).toBe(MERGE1));
+    expect(
+      await screen.findByRole("region", { name: "Changeset details" }),
+    ).toBeInTheDocument();
     expect(window.history.length).toBe(before + 1);
     await userEvent.click(row(MERGE1)!);
     await waitFor(() => expect(search().get("node")).toBeNull());
+    expect(
+      screen.queryByRole("region", { name: "Changeset details" }),
+    ).toBeNull();
   });
 
-  it("collapses the detail pane on narrow screens and opens the changeset instead", async () => {
+  it("collapses the inline drawer on narrow screens and opens the changeset instead", async () => {
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({
       ...original(q),
@@ -347,7 +350,7 @@ describe("history selection and keyboard", () => {
       renderApp(`${HISTORY}?node=${IMPROV}`);
       await listbox();
       expect(
-        screen.queryByRole("complementary", { name: "Changeset details" }),
+        screen.queryByRole("region", { name: "Changeset details" }),
       ).toBeNull();
       await userEvent.click(row(MERGE1)!);
       await waitFor(() =>
@@ -362,24 +365,40 @@ describe("history selection and keyboard", () => {
 });
 
 describe("commit hover card", () => {
-  it("opens after the hover delay with message, refs, stats and files, and closes on Esc", async () => {
+  it("opens after the hover delay on the commit hash (not the whole row), and closes on Esc", async () => {
     renderApp(HISTORY);
     await listbox();
+    // Hovering the row body / message does NOT open the popover.
     fireEvent.pointerEnter(row(IMPROV)!, {
       pointerType: "mouse",
       clientX: 300,
       clientY: 200,
     });
-    // Not immediately: the card waits ~450ms.
+    await new Promise((r) => setTimeout(r, 950));
     expect(
       screen.queryByRole("group", { name: "Changeset 0b486fec60de" }),
     ).toBeNull();
-    const card = await screen.findByRole("group", {
-      name: "Changeset 0b486fec60de",
+
+    // Hovering the commit hash opens the card after the deliberate hover delay.
+    fireEvent.pointerEnter(hoverTrigger(IMPROV)!, {
+      pointerType: "mouse",
+      clientX: 180,
+      clientY: 200,
     });
+    expect(
+      screen.queryByRole("group", { name: "Changeset 0b486fec60de" }),
+    ).toBeNull();
+    const card = await screen.findByRole(
+      "group",
+      { name: "Changeset 0b486fec60de" },
+      { timeout: 2000 },
+    );
     expect(card).toHaveTextContent("brajesh@sigma.dev");
-    expect(await within(card).findByText("src/graph.cpp")).toBeInTheDocument();
-    expect(card).toHaveTextContent("Both lookups were needed");
+    // Files are shown inline on row click rather than duplicated in the history hover card.
+    expect(within(card).queryByText("src/graph.cpp")).toBeNull();
+    expect(
+      await within(card).findByText(/Both lookups were needed/),
+    ).toBeInTheDocument();
     expect(card).toHaveTextContent(
       "4 files changed, 16 insertions(+), 2 deletions(−)",
     );
@@ -402,10 +421,10 @@ describe("commit hover card", () => {
   it("closes when the pointer leaves and when the pane scrolls", async () => {
     renderApp(HISTORY);
     await listbox();
-    fireEvent.pointerEnter(row(TIP)!, { pointerType: "mouse" });
+    fireEvent.pointerEnter(hoverTrigger(TIP)!, { pointerType: "mouse" });
     const name = { name: `Changeset ${TIP.slice(0, 12)}` };
-    await screen.findByRole("group", name);
-    fireEvent.pointerLeave(row(TIP)!, { pointerType: "mouse" });
+    await screen.findByRole("group", name, { timeout: 2000 });
+    fireEvent.pointerLeave(hoverTrigger(TIP)!, { pointerType: "mouse" });
     fireEvent.pointerMove(document.body, {
       pointerType: "mouse",
       clientX: 900,
@@ -413,20 +432,22 @@ describe("commit hover card", () => {
     });
     await waitFor(() => expect(screen.queryByRole("group", name)).toBeNull());
 
-    fireEvent.pointerEnter(row(TIP)!, { pointerType: "mouse" });
-    await screen.findByRole("group", name);
+    fireEvent.pointerEnter(hoverTrigger(TIP)!, { pointerType: "mouse" });
+    await screen.findByRole("group", name, { timeout: 2000 });
     fireEvent.scroll(screen.getByRole("region", { name: "Changesets" }));
     await waitFor(() => expect(screen.queryByRole("group", name)).toBeNull());
   });
 
-  it("is reachable from the keyboard: focusing a row shows its card", async () => {
+  it("is reachable from the keyboard: focusing the commit hash shows its card", async () => {
     renderApp(HISTORY);
     await listbox();
-    row(MERGE1)!.focus();
+    hoverTrigger(MERGE1)!.focus();
     expect(
-      await screen.findByRole("group", {
-        name: `Changeset ${MERGE1.slice(0, 12)}`,
-      }),
+      await screen.findByRole(
+        "group",
+        { name: `Changeset ${MERGE1.slice(0, 12)}` },
+        { timeout: 2000 },
+      ),
     ).toHaveTextContent("Merge feature/data-structures into default");
   });
 });
@@ -447,10 +468,14 @@ describe("history states and untrusted content", () => {
     expect(r).toHaveTextContent("<b>Mallory</b>");
     expect(document.querySelector('img[src="x"]')).toBeNull();
     expect(r.querySelector("b")).toBeNull();
-    fireEvent.pointerEnter(r, { pointerType: "mouse" });
-    const card = await screen.findByRole("group", {
-      name: `Changeset ${"a".repeat(12)}`,
+    fireEvent.pointerEnter(hoverTrigger("a".repeat(40))!, {
+      pointerType: "mouse",
     });
+    const card = await screen.findByRole(
+      "group",
+      { name: `Changeset ${"a".repeat(12)}` },
+      { timeout: 2000 },
+    );
     expect(card).toHaveTextContent("<script>window.__xss=2</script>");
     expect(card.querySelector("script")).toBeNull();
     expect((window as { __xss?: number }).__xss).toBeUndefined();
@@ -542,13 +567,13 @@ describe("history QA fixes", () => {
     await userEvent.keyboard("jjjjj");
     await waitFor(() => expect(search().get("node")).not.toBeNull());
     const settledOn = search().get("node")!;
-    const pane = await screen.findByRole("complementary", {
+    const drawer = await screen.findByRole("region", {
       name: "Changeset details",
     });
-    await within(pane).findByRole("list", { name: "Changed files" });
+    await within(drawer).findByRole("list", { name: "Changed files" });
     const fetched = reqs.urls.map((u) => u.pathname.split("/").pop());
     expect(fetched).toContain(settledOn);
-    // Rows passed over on the way never hit GET changesets/{node} from the pane.
+    // Rows passed over on the way never hit GET changesets/{node} from the drawer.
     expect(new Set(fetched).size).toBeLessThanOrEqual(2);
   });
 
@@ -559,20 +584,22 @@ describe("history QA fixes", () => {
       ),
     );
     renderApp(`${HISTORY}?node=${IMPROV}`);
-    const pane = await screen.findByRole("complementary", {
+    const drawer = await screen.findByRole("region", {
       name: "Changeset details",
     });
     expect(
-      await within(pane).findByText(
+      await within(drawer).findByText(
         /Too many requests — try again in a moment/,
       ),
     ).toBeInTheDocument();
-    expect(pane).not.toHaveTextContent("may not exist");
+    expect(drawer).not.toHaveTextContent("may not exist");
     await listbox();
-    fireEvent.pointerEnter(row(TIP)!, { pointerType: "mouse" });
-    const card = await screen.findByRole("group", {
-      name: `Changeset ${TIP.slice(0, 12)}`,
-    });
+    fireEvent.pointerEnter(hoverTrigger(TIP)!, { pointerType: "mouse" });
+    const card = await screen.findByRole(
+      "group",
+      { name: `Changeset ${TIP.slice(0, 12)}` },
+      { timeout: 2000 },
+    );
     expect(
       await within(card).findByText(
         /Too many requests — try again in a moment/,
@@ -609,10 +636,10 @@ describe("history QA fixes", () => {
       ),
     );
     renderApp(`${HISTORY}?node=${IMPROV}`);
-    const pane = await screen.findByRole("complementary", {
+    const drawer = await screen.findByRole("region", {
       name: "Changeset details",
     });
-    const files = await within(pane).findByRole("list", {
+    const files = await within(drawer).findByRole("list", {
       name: "Changed files",
     });
     const [removed, bin] = within(files).getAllByRole("listitem");

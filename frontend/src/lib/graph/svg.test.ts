@@ -63,9 +63,25 @@ describe("graphGeometry", () => {
       {
         d: `M20 ${GRAPH_ROW_HEIGHT / 2}V${GRAPH_ROW_HEIGHT}`,
         lane: 0,
+        colorIndex: 0,
         firstParent: true,
       },
     ]);
     expect(graphGeometry([cs("b", ["a"])]).paths).toEqual([]);
+  });
+
+  it("stretches the graph height and shifts lower dots when a row is expanded inline", () => {
+    const H = GRAPH_ROW_HEIGHT;
+    const g = graphGeometry([cs("c", ["b"]), cs("b", ["a"]), cs("a", [])], {
+      expandedIndex: 0,
+      expandedHeight: 120,
+    });
+    expect(g.height).toBe(3 * H + 120);
+    expect(g.dots.map((d) => d.cy)).toEqual([
+      H / 2,
+      H + 120 + H / 2,
+      2 * H + 120 + H / 2,
+    ]);
+    expect(g.paths[0]!.d).toBe(`M20 ${H / 2}V${H + 120 + H / 2}`);
   });
 });

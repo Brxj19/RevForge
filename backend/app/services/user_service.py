@@ -7,17 +7,25 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.enums import RepositoryVisibility
 from app.models.organization import Organization
 from app.models.organization_member import OrganizationMember
 from app.models.repository import Repository
 from app.models.repository_permission import RepositoryPermission
 from app.models.user import User
-from app.schemas.users import PublicUserResponse, UserSearchResponse, UserSearchResult
+from app.schemas.users import (
+    PublicUserOrgResponse,
+    PublicUserRepoResponse,
+    PublicUserResponse,
+    UserSearchResponse,
+    UserSearchResult,
+)
 from app.services.contribution_activity import (
     ContributionActivity,
     list_user_contribution_activity,
 )
 from app.services.errors import NotFoundError, ValidationFailure
+from app.services.search_service import ACTIVITY_WEEKS, load_repository_activity
 
 
 async def search_users(
@@ -196,20 +204,62 @@ async def get_public_user(
     elif user.preferences and user.preferences.get("show_email"):
         show_email = True
 
-    # Get user's org memberships for public display.
+    # Get user's team org memberships for public display (exclude personal workspace).
     memberships = await session.execute(
-        select(Organization.slug)
+        select(
+            Organization.id, Organization.slug, Organization.display_name, Organization.is_personal
+        )
         .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
         .where(OrganizationMember.user_id == user.id)
         .order_by(Organization.slug.asc())
     )
-    orgs = [slug for (slug,) in memberships.all()]
+    member_org_rows = memberships.all()
+    all_org_ids = [org_id for org_id, _, _, _ in member_org_rows]
+    org_slug_by_id = {org_id: slug for org_id, slug, _, _ in member_org_rows}
+    orgs = [
+        PublicUserOrgResponse(slug=slug, display_name=display_name)
+        for _, slug, display_name, is_personal in member_org_rows
+        if not is_personal
+    ]
+
+    # Public non-archived repositories across the user's organizations (including personal space).
+    public_repos: list[PublicUserRepoResponse] = []
+    if all_org_ids:
+        repo_rows = list(
+            (
+                await session.execute(
+                    select(Repository)
+                    .where(
+                        Repository.organization_id.in_(all_org_ids),
+                        Repository.visibility == RepositoryVisibility.PUBLIC,
+                        Repository.archived_at.is_(None),
+                    )
+                    .order_by(Repository.updated_at.desc())
+                    .limit(20)
+                )
+            ).scalars()
+        )
+        if repo_rows:
+            activity_by_repo, _ = await load_repository_activity(
+                session, repo_ids=[repo.id for repo in repo_rows]
+            )
+            for repo in repo_rows:
+                public_repos.append(
+                    PublicUserRepoResponse(
+                        org_slug=org_slug_by_id.get(repo.organization_id, "unknown"),
+                        repo_slug=repo.slug,
+                        display_name=repo.display_name,
+                        description=repo.description,
+                        activity=activity_by_repo.get(repo.id, [0] * ACTIVITY_WEEKS),
+                    )
+                )
 
     return PublicUserResponse(
         handle=user.handle,
         display_name=user.display_name,
         email=user.email if show_email else None,
         organizations=orgs,
+        public_repos=public_repos,
         is_own_profile=viewer is not None and viewer.id == user.id,
     )
 

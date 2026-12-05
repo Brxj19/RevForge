@@ -13,6 +13,14 @@ import {
 } from "solid-js";
 import { isRetryable, orgsApi } from "~/lib/api";
 import { qk } from "~/lib/query-keys";
+import {
+  charCountState,
+  REPO_DESCRIPTION_MAX,
+  REPO_DISPLAY_NAME_MAX,
+  REPO_SLUG_MAX,
+  REPO_SLUG_MIN,
+  REPO_SLUG_RE,
+} from "~/lib/repo-limits";
 import { Button, ButtonLink } from "~/ui/Button";
 import { Card } from "~/ui/Card";
 import { CopyLine } from "~/ui/CopyButton";
@@ -26,9 +34,6 @@ import { DocumentPage } from "~/ui/WorkspaceLayout";
 import { useCheckRepoSlug, useCreateRepo, useProvisionRepo } from "./queries";
 import styles from "./new-repo.module.css";
 
-/** Slug pattern: 2-39 chars, lowercase letters, digits, hyphens. */
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,37}[a-z0-9]$/;
-
 type Visibility = "private" | "internal" | "public";
 
 function deriveRepoSlug(name: string): string {
@@ -36,44 +41,43 @@ function deriveRepoSlug(name: string): string {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 39);
+    .replace(/^-+|-+$/g, "")
+    .slice(0, REPO_SLUG_MAX)
+    .replace(/-+$/, "");
 }
 
 const NewRepoPage: Component = () => {
   const navigate = useNavigate();
 
   const [owner, setOwner] = createSignal("");
-  const [name, setName] = createSignal("");
+  const [displayName, setDisplayName] = createSignal("");
+  const [slug, setSlug] = createSignal("");
+  const [slugManual, setSlugManual] = createSignal(false);
   const [description, setDescription] = createSignal("");
   const [visibility, setVisibility] = createSignal<Visibility>("private");
+
+  // Auto-derive slug from display name until the user edits the slug field directly
+  createEffect(
+    on(displayName, (value) => {
+      if (!slugManual()) {
+        setSlug(deriveRepoSlug(value));
+      }
+    }),
+  );
+
+  const normalizedSlug = createMemo(() => slug().trim().toLowerCase());
 
   // Debounced slug for server check
   const [debouncedSlug, setDebouncedSlug] = createSignal("");
   let slugTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const repoSlug = createMemo(() => deriveRepoSlug(name()));
-
   createEffect(
-    on(repoSlug, (s) => {
+    on(normalizedSlug, (s) => {
       clearTimeout(slugTimer);
       slugTimer = setTimeout(() => setDebouncedSlug(s), 300);
     }),
   );
   onCleanup(() => clearTimeout(slugTimer));
-
-  const visibilityOptions = createMemo(() => [
-    {
-      value: "private",
-      label: "Private",
-      description: `Only ${owner() || "organization"} members with access can see it`,
-    },
-    {
-      value: "public",
-      label: "Public",
-      description: "Anyone signed in to this forge can browse and clone",
-    },
-  ]);
 
   // Load orgs the user can manage
   const orgsQuery = createQuery(() => ({
@@ -96,6 +100,56 @@ const NewRepoPage: Component = () => {
     }),
   );
 
+  const selectedOrg = createMemo(() =>
+    manageableOrgs().find((o) => o.slug === owner()),
+  );
+  const isPersonalOwner = createMemo(() => Boolean(selectedOrg()?.is_personal));
+
+  // Reset visibility to private if switching from a team org ("internal") to a personal workspace
+  createEffect(
+    on(isPersonalOwner, (isPersonal) => {
+      if (isPersonal && visibility() === "internal") {
+        setVisibility("private");
+      }
+    }),
+  );
+
+  const visibilityOptions = createMemo(() => {
+    if (isPersonalOwner()) {
+      return [
+        {
+          value: "private",
+          label: "Private",
+          description: "Only you can see and push to this repository",
+        },
+        {
+          value: "public",
+          label: "Public",
+          description:
+            "Anyone, including people who aren't signed in, can browse and clone",
+        },
+      ];
+    }
+    return [
+      {
+        value: "private",
+        label: "Private",
+        description: `Only ${owner() || "organization"} members with access can see it`,
+      },
+      {
+        value: "internal",
+        label: "Internal",
+        description: `Every member of ${owner() || "the organization"} can browse and clone`,
+      },
+      {
+        value: "public",
+        label: "Public",
+        description:
+          "Anyone, including people who aren't signed in, can browse and clone",
+      },
+    ];
+  });
+
   const ownerOptions = createMemo((): SelectOption[] =>
     manageableOrgs().map((o) => ({
       value: o.slug,
@@ -104,21 +158,45 @@ const NewRepoPage: Component = () => {
   );
 
   // Local validation
+  const displayNameError = createMemo(() => {
+    if (displayName().trim().length > REPO_DISPLAY_NAME_MAX) {
+      return `Display name must be ${REPO_DISPLAY_NAME_MAX} characters or fewer`;
+    }
+    return null;
+  });
+
+  const slugError = createMemo(() => {
+    if (slug().trim().length > REPO_SLUG_MAX) {
+      return `Slug must be ${REPO_SLUG_MAX} characters or fewer`;
+    }
+    return null;
+  });
+
+  const descriptionError = createMemo(() => {
+    if (description().trim().length > REPO_DESCRIPTION_MAX) {
+      return `Description must be ${REPO_DESCRIPTION_MAX} characters or fewer`;
+    }
+    return null;
+  });
+
   const localValidation = createMemo(() => {
-    const s = repoSlug();
+    if (slugError()) return "invalid" as const;
+    const s = normalizedSlug();
     if (!s) return null;
-    if (s.length < 2) return "invalid" as const;
-    if (!SLUG_RE.test(s)) return "invalid" as const;
+    if (s.length < REPO_SLUG_MIN || s.length > REPO_SLUG_MAX) {
+      return "invalid" as const;
+    }
+    if (!REPO_SLUG_RE.test(s)) return "invalid" as const;
     return null;
   });
 
   const slugCheck = useCheckRepoSlug(() => owner(), debouncedSlug);
 
   const slugStatus = createMemo(() => {
-    const s = repoSlug();
-    if (!s) return null;
     const local = localValidation();
     if (local) return local;
+    const s = normalizedSlug();
+    if (!s) return null;
     if (debouncedSlug() !== s) return "checking" as const;
     if (slugCheck.isPending) return "checking" as const;
     if (slugCheck.data) {
@@ -129,25 +207,37 @@ const NewRepoPage: Component = () => {
   });
 
   const slugMessage = createMemo(() => {
+    const err = slugError();
+    if (err) return err;
     switch (slugStatus()) {
       case "available":
-        return `${repoSlug()} is available`;
+        return `${normalizedSlug()} is available`;
       case "taken":
-        return `${repoSlug()} is already taken in ${owner()}`;
+        return `${normalizedSlug()} is already taken in ${owner()}`;
       case "reserved":
-        return `"${repoSlug()}" is reserved`;
+        return `"${normalizedSlug()}" is reserved`;
       case "invalid":
-        return "Use 2 to 39 lowercase letters, numbers or dashes";
+        return `Use ${REPO_SLUG_MIN} to ${REPO_SLUG_MAX} lowercase letters, numbers or single hyphens`;
       case "checking":
         return "Checking availability...";
       default:
-        return "";
+        return "Used in repository and clone URLs";
     }
+  });
+
+  const isSlugInvalid = createMemo(() => {
+    const status = slugStatus();
+    return (
+      Boolean(slugError()) ||
+      status === "invalid" ||
+      status === "taken" ||
+      status === "reserved"
+    );
   });
 
   const cloneUrl = createMemo(
     () =>
-      `hg clone ssh://hg@revforge.example.dev/${owner()}/${repoSlug() || "…"}`,
+      `hg clone ssh://hg@revforge.example.dev/${owner()}/${normalizedSlug() || "…"}`,
   );
 
   const createRepo = useCreateRepo();
@@ -155,7 +245,10 @@ const NewRepoPage: Component = () => {
 
   const canSubmit = () =>
     owner() !== "" &&
-    name().trim() !== "" &&
+    displayName().trim() !== "" &&
+    !displayNameError() &&
+    !slugError() &&
+    !descriptionError() &&
     slugStatus() === "available" &&
     !createRepo.isPending &&
     !provisionRepo.isPending;
@@ -164,13 +257,13 @@ const NewRepoPage: Component = () => {
     e.preventDefault();
     if (!canSubmit()) return;
     const orgSlug = owner();
-    const repoName = repoSlug();
+    const repoSlug = normalizedSlug();
     createRepo.mutate(
       {
         org: orgSlug,
         data: {
-          slug: repoName,
-          display_name: name().trim(),
+          slug: repoSlug,
+          display_name: displayName().trim(),
           description: description().trim() || undefined,
           visibility: visibility(),
         },
@@ -178,12 +271,12 @@ const NewRepoPage: Component = () => {
       {
         onSuccess: () => {
           provisionRepo.mutate(
-            { org: orgSlug, repo: repoName },
+            { org: orgSlug, repo: repoSlug },
             {
               onSuccess: () => {
                 showToast({ message: "Repository created" });
                 navigate(
-                  `/${encodeURIComponent(orgSlug)}/${encodeURIComponent(repoName)}`,
+                  `/${encodeURIComponent(orgSlug)}/${encodeURIComponent(repoSlug)}`,
                 );
               },
               onError: () => {
@@ -194,7 +287,7 @@ const NewRepoPage: Component = () => {
                   tone: "err",
                 });
                 navigate(
-                  `/${encodeURIComponent(orgSlug)}/${encodeURIComponent(repoName)}`,
+                  `/${encodeURIComponent(orgSlug)}/${encodeURIComponent(repoSlug)}`,
                 );
               },
             },
@@ -249,31 +342,82 @@ const NewRepoPage: Component = () => {
                     />
                   </Show>
                 </Field>
-                <Field label="Name">
+                <Field
+                  label="Display name"
+                  error={displayNameError() ?? undefined}
+                >
+                  <Input
+                    placeholder="Payments API"
+                    value={displayName()}
+                    maxLength={REPO_DISPLAY_NAME_MAX}
+                    onInput={(e) => setDisplayName(e.currentTarget.value)}
+                    autocomplete="off"
+                  />
+                  <div class={styles.charCountRow}>
+                    <span
+                      class={styles.charCount}
+                      data-state={charCountState(
+                        displayName().length,
+                        REPO_DISPLAY_NAME_MAX,
+                      )}
+                    >
+                      {displayName().length}/{REPO_DISPLAY_NAME_MAX}
+                    </span>
+                  </div>
+                </Field>
+                <Field label="Slug">
                   <InputGroup
                     prefix={<span class={styles.slugPrefix}>{owner()}/</span>}
                     placeholder="payments-api"
-                    value={name()}
+                    value={slug()}
+                    maxLength={REPO_SLUG_MAX}
+                    invalid={isSlugInvalid()}
                     onInput={(
                       e: InputEvent & { currentTarget: HTMLInputElement },
-                    ) => setName(e.currentTarget.value)}
+                    ) => {
+                      setSlugManual(true);
+                      setSlug(e.currentTarget.value);
+                    }}
                     autocomplete="off"
                     spellcheck={false}
                   />
-                  <Show when={repoSlug()}>
+                  <div class={styles.fieldMeta}>
                     <span
                       class={styles.slugStatus}
                       data-status={slugStatus() ?? undefined}
+                      role={isSlugInvalid() ? "alert" : undefined}
                     >
                       {slugMessage()}
                     </span>
-                  </Show>
+                    <span
+                      class={styles.charCount}
+                      data-state={charCountState(slug().length, REPO_SLUG_MAX)}
+                    >
+                      {slug().length}/{REPO_SLUG_MAX}
+                    </span>
+                  </div>
                 </Field>
-                <Field label="Description" optional>
+                <Field
+                  label="Description"
+                  optional
+                  error={descriptionError() ?? undefined}
+                >
                   <Input
                     value={description()}
+                    maxLength={REPO_DESCRIPTION_MAX}
                     onInput={(e) => setDescription(e.currentTarget.value)}
                   />
+                  <div class={styles.charCountRow}>
+                    <span
+                      class={styles.charCount}
+                      data-state={charCountState(
+                        description().length,
+                        REPO_DESCRIPTION_MAX,
+                      )}
+                    >
+                      {description().length}/{REPO_DESCRIPTION_MAX}
+                    </span>
+                  </div>
                 </Field>
                 <RadioGroup
                   label="Visibility"

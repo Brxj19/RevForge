@@ -63,4 +63,14 @@ describe("ReposPage", () => {
     ).toBeDisabled();
     expect(within(pager).getByRole("button", { name: "Next" })).toBeDisabled();
   });
+
+  it("uses the active palette accent for activity sparklines", async () => {
+    renderApp("/repos");
+    const table = await screen.findByRole("table");
+    const sparkPaths = table.querySelectorAll('svg path[fill="none"]');
+    expect(sparkPaths.length).toBeGreaterThan(0);
+    for (const path of sparkPaths) {
+      expect(path).toHaveAttribute("stroke", "var(--accent)");
+    }
+  });
 });

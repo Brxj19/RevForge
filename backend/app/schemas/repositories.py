@@ -13,18 +13,27 @@ from app.domain.enums import (
     RepositoryVisibility,
 )
 
+REPO_SLUG_MIN_LENGTH = 2
+REPO_SLUG_MAX_LENGTH = 39
+REPO_DISPLAY_NAME_MAX_LENGTH = 64
+REPO_DESCRIPTION_MAX_LENGTH = 280
+
 
 class RepositoryCreateRequest(BaseModel):
-    slug: str = Field(min_length=1, max_length=80)
-    display_name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=4000)
+    slug: str = Field(min_length=REPO_SLUG_MIN_LENGTH, max_length=REPO_SLUG_MAX_LENGTH)
+    display_name: str = Field(min_length=1, max_length=REPO_DISPLAY_NAME_MAX_LENGTH)
+    description: str | None = Field(default=None, max_length=REPO_DESCRIPTION_MAX_LENGTH)
     visibility: RepositoryVisibility = RepositoryVisibility.PRIVATE
 
 
 class RepositoryUpdateRequest(BaseModel):
-    slug: str | None = Field(default=None, min_length=1, max_length=80)
-    display_name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=4000)
+    slug: str | None = Field(
+        default=None, min_length=REPO_SLUG_MIN_LENGTH, max_length=REPO_SLUG_MAX_LENGTH
+    )
+    display_name: str | None = Field(
+        default=None, min_length=1, max_length=REPO_DISPLAY_NAME_MAX_LENGTH
+    )
+    description: str | None = Field(default=None, max_length=REPO_DESCRIPTION_MAX_LENGTH)
     visibility: RepositoryVisibility | None = None
     archived: bool | None = None
 
@@ -67,6 +76,7 @@ class RepositorySummary(BaseModel):
 
 class RepositoryDetailResponse(RepositorySummary):
     organization_slug: str
+    organization_is_personal: bool = False
     phase_status: str
     # Enum code only; never stderr, paths or exception text (I36).
     provisioning_error: ProvisioningErrorCode | None = None
