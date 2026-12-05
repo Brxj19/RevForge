@@ -35,6 +35,7 @@ export function TopBar(props: TopBarProps) {
   const auth = useAuth();
   const palette = usePalette();
   const navigate = useNavigate();
+  const location = useLocation();
   const current = useCurrentOrg();
 
   const orgGroups = (): MenuGroupDef[] => {
@@ -47,7 +48,17 @@ export function TopBar(props: TopBarProps) {
       hint: o.slug,
       lead: <span class={styles.orgDot}>{initial(o.display_name)}</span>,
       checked: o.slug === current.slug(),
-      onSelect: () => navigate(`/org/${encodeURIComponent(o.slug)}`),
+      onSelect: () => {
+        const segs = location.pathname.split("/").filter(Boolean);
+        if (segs[0] === "org" && segs[1]) {
+          const rest = segs.slice(2).join("/");
+          navigate(
+            `/org/${encodeURIComponent(o.slug)}${rest ? `/${rest}` : ""}`,
+          );
+          return;
+        }
+        current.switchOrg(o.slug);
+      },
     });
     return [
       ...(team.length > 0

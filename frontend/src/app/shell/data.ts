@@ -4,7 +4,7 @@ import {
   createQuery,
   useQueryClient,
 } from "@tanstack/solid-query";
-import { createEffect, createMemo } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import {
   ApiError,
   MAX_PINS,
@@ -200,6 +200,17 @@ export function createPins() {
 
 const LAST_ORG = "revforge.lastOrg";
 
+const [_explicitOrg, _setExplicitOrg] = createSignal<string | null>(null);
+
+function switchCurrentOrg(newSlug: string) {
+  _setExplicitOrg(newSlug);
+  try {
+    localStorage.setItem(LAST_ORG, newSlug);
+  } catch {
+    // ignore
+  }
+}
+
 /** The org in the URL (/:org/:repo, /org/:org), else the last one used, else the first membership. */
 export function useCurrentOrg() {
   const location = useLocation();
@@ -216,6 +227,7 @@ export function useCurrentOrg() {
   createEffect(() => {
     const o = fromPath();
     if (o && orgs.data?.some((x) => x.slug === o)) {
+      _setExplicitOrg(o);
       try {
         localStorage.setItem(LAST_ORG, o);
       } catch {
@@ -225,6 +237,8 @@ export function useCurrentOrg() {
   });
   const slug = createMemo(() => {
     const list = orgs.data ?? [];
+    const ex = _explicitOrg();
+    if (ex && list.some((o) => o.slug === ex)) return ex;
     const p = fromPath();
     if (p && list.some((o) => o.slug === p)) return p;
     let last: string | null = null;
@@ -237,7 +251,7 @@ export function useCurrentOrg() {
     return list[0]?.slug ?? null;
   });
   const org = () => (orgs.data ?? []).find((o) => o.slug === slug()) ?? null;
-  return { slug, org, orgs };
+  return { slug, org, orgs, switchOrg: switchCurrentOrg };
 }
 
 /** /:org/:repo context for the palette and shortcuts, when the route is inside a repository. */
